@@ -1,0 +1,43 @@
+# 上位机文档索引
+
+本文档是 Atlas 上位机源码项目的文档入口。这里的文档直接服务于编写、调试和维护 `upper_computer/src/` 的 agent 或开发者。
+
+## 分类
+
+| 分类 | 目录 | 用途 |
+| --- | --- | --- |
+| 背景文档 | `background/` | 上位机需求、下位机协议、环境和边界条件。 |
+| 设计文档 | `design/` | 源码结构、运行架构、控制策略和模块设计。 |
+| 状态文档 | `status/` | 当前进度、已验证内容、风险和下一步。 |
+
+## 阅读顺序
+
+```text
+docs/status/upper_status.md
+docs/design/runtime_architecture.md
+docs/background/lower_level_protocol.md
+docs/background/upper_requirements.md
+docs/design/control_implementation_plan.md
+```
+
+## 文档列表
+
+| 文档 | 用途 |
+| --- | --- |
+| `background/upper_requirements.md` | Atlas 上位机需求、环境、协议和安全边界。 |
+| `background/lower_level_protocol.md` | STM32 当前串口协议，命令名和返回格式以此为准。 |
+| `design/runtime_architecture.md` | 当前源码结构、运行环境、主流程和已知技术风险。 |
+| `design/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
+| `status/upper_status.md` | 上位机源码当前状态、验证记录和下一步。 |
+
+## 当前运行方式
+
+在 Atlas 上运行本项目时，先加载 Ascend 环境，再使用 Miniconda Python：
+
+```bash
+cd /home/HwHiAiUser/intelligent-car
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+```
+
+系统 `/usr/bin/python3` 当前不是本项目运行环境。

@@ -1,0 +1,96 @@
+# 上位机运行架构
+
+更新时间：2026-07-03
+
+本文档记录当前 Atlas 上位机源码结构、运行环境和主链路，供直接编写源码的 agent 快速接手。
+
+## 1. 当前源码结构
+
+```text
+src/main.py                    主入口、命令行、主循环、安全退出
+src/comm/                      STM32 串口与 dry-run 通信
+src/control/                   视觉状态到运动命令的决策层
+src/vision/                    摄像头/图片输入、YOLO 后处理、红绿灯 HSV、循迹原型
+src/ascend/                    ACL/OM 模型加载和推理封装
+src/utils/                     配置和日志
+```
+
+主链路：
+
+```text
+FrameSource
+  -> YoloDetector
+  -> TrafficLightRecognizer + LaneDetector
+  -> DecisionEngine / TrackingController
+  -> MotionCommand
+  -> Stm32Serial or DryRunComm
+```
+
+## 2. Atlas 运行环境
+
+已验证的运行方式：
+
+```bash
+cd /home/HwHiAiUser/intelligent-car
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+```
+
+原因：
+
+- `/usr/bin/python3` 当前缺少 `cv2`、`numpy`、`acl`。
+- `/usr/local/miniconda3/bin/python` 有 `cv2` 和 `numpy`。
+- `acl` 需要先 `source /usr/local/Ascend/ascend-toolkit/set_env.sh` 才能导入。
+
+## 3. 已验证命令
+
+语法检查：
+
+```bash
+python3 -m compileall -q src
+```
+
+Atlas dry-run 最小链路：
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+```
+
+dry-run 串口测试：
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
+```
+
+## 4. 决策输出
+
+当前决策大致为：
+
+```text
+frame error / comm error -> S
+stable RED               -> S
+GREEN + lane center      -> T speed angle
+YELLOW                   -> 降速 T speed angle
+UNKNOWN                  -> 短时保持上一状态，超时后低速/保守
+large lane error         -> SL/SR
+line lost                -> 短时搜索，超时 S
+```
+
+示例验证结果：
+
+```text
+RED          -> S
+GREEN center -> T 500 0
+GREEN right  -> T 450 45
+line lost    -> SR 250
+frame error  -> S
+```
+
+## 5. 已知风险
+
+- `LaneDetector` 目前只是底部 ROI + Otsu 二值 + 像素中心，现场循迹前需要按赛道颜色、光照和摄像头视角调参。
+- `--no-detector-ok` 目前不能在模型路径存在但 `acl` 不可导入时完全跳过检测器；后续可增强为真正的 dry-run 检测器开关。
+- `src/ascend/acl_model.py` 来源于课程/华为样例，仍有样例代码痕迹，后续可以逐步清理。
+- 摄像头实测尚未完成，无法确认曝光、视角、帧率和交通灯 HSV 阈值是否稳定。

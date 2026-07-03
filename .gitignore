@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -25,4 +24,3 @@ models/*.om
 models/*.onnx
 models/*.pt
 models/*.pth
-EOF

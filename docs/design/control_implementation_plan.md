@@ -1,6 +1,6 @@
-# Atlas 循迹红绿灯串口控制实现计划
+# Atlas 循迹红绿灯串口控制实现状态与计划
 
-本文档用于指导板端 Codex 基于最新下位机协议实现串口控制与循迹决策。
+本文档记录当前串口控制与循迹决策的实现状态，以及后续需要继续优化的方向。
 
 ## 1. 协议调整
 
@@ -29,35 +29,49 @@ W fl fr rl rr
 | `STOP` | `S` |
 | `STATUS` | `ST` |
 
-## 2. 第一阶段目标
+## 2. 第一阶段状态
 
-先实现独立串口和控制闭环，不强依赖真实视觉模型。
+第一阶段独立串口和控制闭环已经形成 MVP，不强依赖真实视觉模型也可以做 dry-run 和串口冒烟测试。
 
-优先级：
+已具备：
 
 1. 串口 dry-run 和 serial-test。
 2. 单条命令发送。
 3. 基础运动测试序列。
 4. 视觉状态到 `T/S/F/SL/SR` 的映射。
 5. 红黄绿灯防抖和状态机。
-6. 接真实摄像头和模型。
+6. OM 模型加载和 YOLO 后处理。
 
-## 3. 需要新增或修改的模块
+尚未完成：
 
-建议修改：
+- 接真实摄像头实测。
+- 现场闭环循迹和红绿灯控制。
+- 跟车、避障等新模型协同。
+
+## 3. 当前模块
+
+当前主要模块：
 
 ```text
 src/comm/stm32_serial.py
 src/comm/dry_run_comm.py
 src/control/motion_command.py
 src/control/decision.py
+src/control/tracking_controller.py
+src/vision/frame_source.py
+src/vision/lane_detector.py
+src/vision/traffic_light.py
+src/vision/yolo_detector.py
+src/vision/yolo_postprocess.py
 src/main.py
 config.yaml
 ```
 
-建议新增：
+后续优先优化：
 
 ```text
+src/vision/lane_detector.py
+src/vision/traffic_light.py
 src/control/tracking_controller.py
 ```
 
@@ -66,11 +80,12 @@ src/control/tracking_controller.py
 命令行建议：
 
 ```bash
-python3 src/main.py --comm dry-run --serial-test
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --send "F 300"
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --send "S"
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "F 300"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "S"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
 ```
 
 `--serial-test` 发送：
@@ -197,9 +212,10 @@ UNKNOWN >= 1s -> slow tracking or S
 基础验收：
 
 ```bash
-python3 src/main.py --comm dry-run --serial-test
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
 ```
 
 闭环验收：

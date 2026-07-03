@@ -1,0 +1,99 @@
+# 上位机源码状态
+
+更新时间：2026-07-03
+
+本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
+
+## 1. 当前定位
+
+Atlas 上位机负责：
+
+```text
+摄像头/图片/视频输入
+-> YOLO OM 推理
+-> 红绿灯 ROI HSV 判断
+-> OpenCV 循迹原型
+-> 决策状态机
+-> STM32 文本串口命令
+```
+
+STM32 负责底盘、电机和实际运动执行。
+
+## 2. Git 状态
+
+当前主线：
+
+```text
+branch: main
+remote: ssh://atlas-hw/home/HwHiAiUser/repos/intelligent-car.git
+initial commit: c8e6de0 initial atlas upper computer
+```
+
+Windows 本机克隆目录：
+
+```text
+D:\codex_project\Intelligent-System-Car\upper_computer
+```
+
+Atlas 运行目录：
+
+```text
+/home/HwHiAiUser/intelligent-car
+```
+
+## 3. 已完成能力
+
+- 上位机源码已进入 Git over SSH 协作流程。
+- 支持 `image`、`video`、`camera`、`none` 输入源。
+- 支持 Atlas OM 模型加载和 YOLOv5 后处理。
+- 支持 `traffic_light` 检测框内 HSV 判色。
+- 支持基础循迹原型，输出 `lane_offset`。
+- 支持 `DryRunComm` 和标准库串口通信。
+- 支持串口测试、单条命令发送、基础运动测试。
+- 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
+
+## 4. 已验证内容
+
+本机源码语法检查：
+
+```text
+python -m compileall -q upper_computer\src
+```
+
+Atlas 源码语法检查：
+
+```bash
+python3 -m compileall -q src
+```
+
+Atlas 运行环境验证：
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+```
+
+结果：
+
+- `cv2`、`numpy`、`yaml`、`acl` 在上述环境中可导入。
+- `traffic_light.om` 可以加载。
+- `source none` 场景会安全发送 `S` 并退出。
+- `--comm dry-run --serial-test` 能发送 `PING`、`ST`、`S` 并收到 dry-run `OK`。
+
+## 5. 当前风险
+
+| 项目 | 状态 | 说明 |
+| --- | --- | --- |
+| 摄像头实测 | 未完成 | 尚未确认车载摄像头曝光、视角、帧率和 OpenCV 采集接口。 |
+| 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
+| 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
+| `--no-detector-ok` | 语义不完整 | 模型路径存在但 ACL 环境缺失时仍会尝试加载检测器。 |
+| 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
+
+## 6. 下一步
+
+1. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
+2. 增强 `--no-detector-ok`，让 dry-run 在无 ACL 环境下也能跳过检测器。
+3. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色。
+4. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
+5. 建立离线回放：图片/视频 -> 推理 -> 决策 -> 串口命令日志。

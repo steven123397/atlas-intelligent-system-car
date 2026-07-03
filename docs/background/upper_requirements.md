@@ -1,6 +1,6 @@
 # Atlas 上位机需求文档
 
-本文档以最新《上位机循迹红绿灯串口控制参考.md》和 `docs/Lower_Level_Computer_driver.md` 为准。旧的 `TURN/STOP/STATUS` 主协议已经调整为新的 `T/S/ST` 主协议。
+本文档以最新下位机协议文档 `docs/background/lower_level_protocol.md` 为准。旧的 `TURN/STOP/STATUS` 主协议已经调整为新的 `T/S/ST` 主协议。
 
 ## 1. 项目定位
 
@@ -27,6 +27,7 @@ Atlas 项目目录：
 - NPU：Ascend 310B4。
 - CANN / ATC：`/usr/local/Ascend/ascend-toolkit/6.2.RC2`。
 - Python：3.9。
+- 运行 Python：优先 `/usr/local/miniconda3/bin/python`，并先 `source /usr/local/Ascend/ascend-toolkit/set_env.sh`。
 - Atlas 串口设备：优先 `/dev/ttyAMA0`，备用 `/dev/ttyAMA1` 或 `/dev/ttyUSB0`。
 - 本地资料包已放到 Atlas 项目目录：`atlas_yolov5.zip`、`python-periphery.zip`。
 - 摄像头可能尚未接入，程序必须支持 `image`、`video`、`camera`、`none` 输入源。

@@ -14,14 +14,16 @@ Run without a camera or STM32:
 
 ```bash
 cd /home/HwHiAiUser/intelligent-car
-python3 src/main.py --source none --comm dry-run --max-frames 1
-python3 src/main.py --comm dry-run --serial-test
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+/usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
 ```
 
 Run with a sample image and dry-run control:
 
 ```bash
-python3 src/main.py --source image --input path/to/test.jpg --comm dry-run
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source image --input path/to/test.jpg --comm dry-run
 ```
 
 The current deployed traffic-light model is:
@@ -34,7 +36,8 @@ The current deployed traffic-light model is:
 Run with the deployed traffic-light model explicitly:
 
 ```bash
-python3 src/main.py \
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py \
   --source image \
   --input path/to/test.jpg \
   --model /home/HwHiAiUser/intelligent-car/models/traffic_light.om \
@@ -46,11 +49,13 @@ python3 src/main.py \
 Run STM32 serial smoke test:
 
 ```bash
-python3 src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
 ```
 
 ## Documents
 
-- Requirements: `docs/atlas_upper_computer_requirements.md`
-- Implementation plan: `docs/atlas_upper_computer_implementation_plan.md`
-- Handoff and deployment notes: `docs/project_handoff.md`
+- Docs index: `docs/README.md`
+- Current status: `docs/status/upper_status.md`
+- Runtime architecture: `docs/design/runtime_architecture.md`
+- Lower protocol: `docs/background/lower_level_protocol.md`
