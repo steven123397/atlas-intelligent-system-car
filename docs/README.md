@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 背景文档 | `background/` | 上位机需求、下位机协议、环境和边界条件。 |
 | 设计文档 | `design/` | 源码结构、运行架构、控制策略和模块设计。 |
+| 计划文档 | `plan/` | 从调研和设计沉淀出的实施计划，给上位机 agent 直接开工。 |
 | 状态文档 | `status/` | 当前进度、已验证内容、风险和下一步。 |
 
 ## 阅读顺序
@@ -17,7 +18,8 @@ docs/status/upper_status.md
 docs/design/runtime_architecture.md
 docs/background/lower_level_protocol.md
 docs/background/upper_requirements.md
-docs/design/control_implementation_plan.md
+docs/plan/README.md
+docs/plan/control_implementation_plan.md
 ```
 
 ## 文档列表
@@ -27,7 +29,8 @@ docs/design/control_implementation_plan.md
 | `background/upper_requirements.md` | Atlas 上位机需求、环境、协议和安全边界。 |
 | `background/lower_level_protocol.md` | STM32 当前串口协议，命令名和返回格式以此为准。 |
 | `design/runtime_architecture.md` | 当前源码结构、运行环境、主流程和已知技术风险。 |
-| `design/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
+| `plan/README.md` | 上位机实施计划索引。 |
+| `plan/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
 | `status/upper_status.md` | 上位机源码当前状态、验证记录和下一步。 |
 
 ## 当前运行方式

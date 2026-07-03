@@ -51,6 +51,7 @@ Atlas 运行目录：
 - 支持 `DryRunComm` 和标准库串口通信。
 - 支持串口测试、单条命令发送、基础运动测试。
 - 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
+- 文档体系已整理为 `background/`、`design/`、`plan/`、`status/` 四类。
 
 ## 4. 已验证内容
 
@@ -89,6 +90,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
 | `--no-detector-ok` | 语义不完整 | 模型路径存在但 ACL 环境缺失时仍会尝试加载检测器。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
+| 计划文档 | 已建立 | `docs/plan/` 用于存放可直接指导上位机 agent 开工的实施计划。 |
 
 ## 6. 下一步
 
@@ -97,3 +99,5 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 3. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色。
 4. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
 5. 建立离线回放：图片/视频 -> 推理 -> 决策 -> 串口命令日志。
+
+后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。

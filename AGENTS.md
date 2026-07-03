@@ -12,6 +12,7 @@ This project runs on Atlas 200I DK A2 and controls the STM32 lower computer thro
 docs/README.md
 docs/status/upper_status.md
 docs/design/runtime_architecture.md
+docs/plan/README.md
 docs/background/lower_level_protocol.md
 ```
 
@@ -45,6 +46,7 @@ Use `S` for stop, `T speed angle` for turning while moving, and `ST` for status.
 - Pull before editing: `git pull --ff-only`.
 - Keep generated model artifacts, logs, videos, caches, and archives out of Git.
 - Prefer small changes in `src/` with matching documentation updates under `docs/`.
+- Use `docs/plan/` for implementation plans produced by project-level research/design. Start from these plan documents before editing `src/`.
 - Run at least:
 
 ```bash
