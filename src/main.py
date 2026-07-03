@@ -1,0 +1,486 @@
+from __future__ import annotations
+
+import argparse
+import copy
+import os
+import signal
+import sys
+import time
+from typing import Any, Dict
+
+import cv2
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from src.comm.dry_run_comm import DryRunComm
+from src.comm.stm32_serial import Stm32Serial
+from src.control.decision import DecisionEngine, VisionState
+from src.control.tracking_controller import TrackingConfig
+from src.utils.config import deep_update, load_yaml_config
+from src.utils.logger import setup_logger
+from src.vision.frame_source import FrameSource
+from src.vision.lane_detector import LaneDetector
+from src.vision.traffic_light import TrafficLightRecognizer
+from src.vision.yolo_detector import YoloDetector
+from src.vision.yolo_postprocess import draw_detections
+
+
+DEFAULT_CONFIG: Dict[str, Any] = {
+    "runtime": {
+        "source": "none",
+        "input": None,
+        "camera_id": 0,
+        "max_frames": 0,
+        "show": False,
+        "save_debug": None,
+    },
+    "model": {
+        "path": None,
+        "labels": None,
+        "class_num": 80,
+        "input_width": 640,
+        "input_height": 640,
+        "conf_thres": 0.25,
+        "iou_thres": 0.5,
+        "device_id": 0,
+        "no_detector_ok": True,
+    },
+    "control": {
+        "safe_speed": 0.25,
+        "max_speed_int": 800,
+        "max_turn_angle": 45,
+        "lane_deadband": 0.08,
+        "base_speed": 500,
+        "yellow_base_speed": 300,
+        "unknown_base_speed": 250,
+        "min_speed": 250,
+        "speed_min": 200,
+        "speed_max": 800,
+        "kp": 35.0,
+        "kd": 5.0,
+        "slow_ratio": 0.5,
+        "angle_limit": 45,
+        "large_error_threshold": 0.25,
+        "strafe_speed": 300,
+        "line_lost_search_speed": 250,
+        "line_lost_timeout": 1.0,
+        "unknown_timeout": 1.0,
+        "send_interval": 0.1,
+        "red_stop_interval": 0.3,
+    },
+    "traffic_light": {
+        "stable_frames": 3,
+        "hold_frames": 8,
+        "min_color_ratio": 0.02,
+        "traffic_labels": [
+            "traffic_light",
+            "traffic light",
+            "red_light",
+            "yellow_light",
+            "green_light",
+        ],
+    },
+    "serial": {
+        "comm": "dry-run",
+        "device": "/dev/ttyAMA0",
+        "baudrate": 115200,
+        "read_timeout": 0.1,
+        "min_send_interval": 0.05,
+        "motion_test_delay": 0.3,
+        "motion_mode": "TEST",
+    },
+}
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Atlas intelligent car upper-computer")
+    parser.add_argument("--config", default=os.path.join(PROJECT_ROOT, "config.yaml"))
+    parser.add_argument("--source", choices=["image", "video", "camera", "none"])
+    parser.add_argument("--input")
+    parser.add_argument("--camera-id", type=int)
+    parser.add_argument("--max-frames", type=int)
+    parser.add_argument("--show", action="store_true")
+    parser.add_argument("--save-debug")
+
+    parser.add_argument("--model")
+    parser.add_argument("--labels")
+    parser.add_argument("--class-num", type=int)
+    parser.add_argument("--conf-thres", type=float)
+    parser.add_argument("--iou-thres", type=float)
+    parser.add_argument("--input-width", type=int)
+    parser.add_argument("--input-height", type=int)
+    parser.add_argument("--no-detector-ok", action="store_true")
+
+    parser.add_argument("--comm", choices=["dry-run", "serial"])
+    parser.add_argument("--serial")
+    parser.add_argument("--baudrate", type=int)
+    parser.add_argument("--read-timeout", type=float)
+    parser.add_argument("--serial-test", action="store_true")
+    parser.add_argument("--motion-test", action="store_true")
+    parser.add_argument("--send")
+
+    parser.add_argument("--safe-speed", type=float)
+    parser.add_argument("--max-speed-int", type=int)
+    parser.add_argument("--max-turn-angle", type=int)
+    parser.add_argument("--lane-deadband", type=float)
+    return parser.parse_args()
+
+
+def build_config(args: argparse.Namespace) -> Dict[str, Any]:
+    cfg = deep_update(copy.deepcopy(DEFAULT_CONFIG), load_yaml_config(args.config))
+
+    overrides: Dict[str, Dict[str, Any]] = {
+        "runtime": {},
+        "model": {},
+        "control": {},
+        "serial": {},
+    }
+    if args.source is not None:
+        overrides["runtime"]["source"] = args.source
+    if args.input is not None:
+        overrides["runtime"]["input"] = args.input
+    if args.camera_id is not None:
+        overrides["runtime"]["camera_id"] = args.camera_id
+    if args.max_frames is not None:
+        overrides["runtime"]["max_frames"] = args.max_frames
+    if args.show:
+        overrides["runtime"]["show"] = True
+    if args.save_debug is not None:
+        overrides["runtime"]["save_debug"] = args.save_debug
+
+    if args.model is not None:
+        overrides["model"]["path"] = args.model
+    if args.labels is not None:
+        overrides["model"]["labels"] = args.labels
+    if args.class_num is not None:
+        overrides["model"]["class_num"] = args.class_num
+    if args.conf_thres is not None:
+        overrides["model"]["conf_thres"] = args.conf_thres
+    if args.iou_thres is not None:
+        overrides["model"]["iou_thres"] = args.iou_thres
+    if args.input_width is not None:
+        overrides["model"]["input_width"] = args.input_width
+    if args.input_height is not None:
+        overrides["model"]["input_height"] = args.input_height
+    if args.no_detector_ok:
+        overrides["model"]["no_detector_ok"] = True
+
+    if args.comm is not None:
+        overrides["serial"]["comm"] = args.comm
+    if args.serial is not None:
+        overrides["serial"]["device"] = args.serial
+    if args.baudrate is not None:
+        overrides["serial"]["baudrate"] = args.baudrate
+    if args.read_timeout is not None:
+        overrides["serial"]["read_timeout"] = args.read_timeout
+
+    if args.safe_speed is not None:
+        overrides["control"]["safe_speed"] = args.safe_speed
+    if args.max_speed_int is not None:
+        overrides["control"]["max_speed_int"] = args.max_speed_int
+    if args.max_turn_angle is not None:
+        overrides["control"]["max_turn_angle"] = args.max_turn_angle
+        overrides["control"]["angle_limit"] = args.max_turn_angle
+    if args.lane_deadband is not None:
+        overrides["control"]["lane_deadband"] = args.lane_deadband
+
+    return deep_update(cfg, {key: value for key, value in overrides.items() if value})
+
+
+def make_comm(cfg: Dict[str, Any]):
+    serial_cfg = cfg["serial"]
+    if serial_cfg["comm"] == "serial":
+        return Stm32Serial(
+            device=serial_cfg["device"],
+            baudrate=int(serial_cfg["baudrate"]),
+            read_timeout=float(serial_cfg["read_timeout"]),
+            min_send_interval=float(serial_cfg.get("min_send_interval", 0.05)),
+        )
+    return DryRunComm(min_send_interval=float(serial_cfg.get("min_send_interval", 0.05)))
+
+
+def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
+    control = cfg["control"]
+    return TrackingConfig(
+        base_speed=int(control["base_speed"]),
+        yellow_base_speed=int(control["yellow_base_speed"]),
+        unknown_base_speed=int(control["unknown_base_speed"]),
+        min_speed=int(control["min_speed"]),
+        speed_min=int(control["speed_min"]),
+        speed_max=int(control["speed_max"]),
+        kp=float(control["kp"]),
+        kd=float(control["kd"]),
+        slow_ratio=float(control["slow_ratio"]),
+        angle_limit=int(control["angle_limit"]),
+        large_error_threshold=float(control["large_error_threshold"]),
+        strafe_speed=int(control["strafe_speed"]),
+        line_lost_search_speed=int(control["line_lost_search_speed"]),
+        line_lost_timeout=float(control["line_lost_timeout"]),
+        unknown_timeout=float(control["unknown_timeout"]),
+    )
+
+
+def is_unsafe_serial_status(status: str) -> bool:
+    return status in {"ERR", "timeout", "UNKNOWN"}
+
+
+def command_requires_motion_mode(command: str) -> bool:
+    stripped = command.strip()
+    if not stripped:
+        return False
+    head = stripped.split(None, 1)[0].upper()
+    return head in {"F", "B", "SL", "SR", "T", "S"}
+
+
+def send_safe_stop(comm, logger, reason: str) -> None:
+    try:
+        result = comm.send_line("S")
+        logger.info("%s -> TX=S status=%s RX=%s", reason, result.status, result.line)
+    except Exception as exc:
+        logger.warning("%s -> failed to send S: %s", reason, exc)
+
+
+def send_and_log(comm, logger, command: str, label: str):
+    result = comm.send_line(command)
+    logger.info("%s TX=%s status=%s RX=%s", label, command, result.status, result.line)
+    if is_unsafe_serial_status(result.status) and command.strip().upper() != "S":
+        logger.warning("%s unsafe serial status=%s, entering safe stop", label, result.status)
+        send_safe_stop(comm, logger, "unsafe_serial")
+    return result
+
+
+def enter_motion_mode(comm, logger) -> bool:
+    result = send_and_log(comm, logger, "MODE TEST", "motion-init")
+    return result.ok
+
+
+def enter_serial_mode_if_needed(comm, logger, cfg: Dict[str, Any]) -> bool:
+    serial_cfg = cfg["serial"]
+    motion_mode = str(serial_cfg.get("motion_mode", "")).strip().upper()
+    if motion_mode != "TEST":
+        return True
+    return enter_motion_mode(comm, logger)
+
+
+def run_command_sequence_open(comm, logger, commands: tuple[str, ...], label: str, delay: float = 0.0) -> int:
+    for command in commands:
+        result = send_and_log(comm, logger, command, label)
+        if is_unsafe_serial_status(result.status):
+            return 1
+        if delay > 0:
+            time.sleep(delay)
+    return 0
+
+
+def run_command_sequence(comm, logger, commands: tuple[str, ...], label: str, delay: float = 0.0) -> int:
+    comm.open()
+    try:
+        return run_command_sequence_open(comm, logger, commands, label, delay)
+    finally:
+        comm.close()
+
+
+def run_mode_test_sequence(comm, logger) -> int:
+    comm.open()
+    try:
+        if not enter_motion_mode(comm, logger):
+            return 1
+        return run_command_sequence_open(comm, logger, ("F 300", "S"), "mode-test", delay=0.2)
+    finally:
+        comm.close()
+
+
+def run_serial_test(comm, logger) -> int:
+    return run_command_sequence(comm, logger, ("PING", "ST", "S"), "serial-test")
+
+
+def run_motion_test(comm, logger, delay: float) -> int:
+    comm.open()
+    try:
+        if not enter_motion_mode(comm, logger):
+            return 1
+        return run_command_sequence_open(
+            comm,
+            logger,
+            ("F 300", "S", "B 300", "S", "SR 300", "S", "SL 300", "S", "T 300 20", "S", "T 300 -20", "S"),
+            "motion-test",
+            delay=delay,
+        )
+    finally:
+        comm.close()
+
+
+def run_single_send(comm, logger, command: str) -> int:
+    comm.open()
+    try:
+        if command_requires_motion_mode(command):
+            if not enter_motion_mode(comm, logger):
+                return 1
+        result = send_and_log(comm, logger, command, "send")
+        return 0 if result.ok else 1
+    finally:
+        send_safe_stop(comm, logger, "send_exit")
+        comm.close()
+
+
+def main() -> int:
+    args = parse_args()
+    cfg = build_config(args)
+    logger = setup_logger()
+    stop_requested = False
+
+    def handle_stop(signum, frame):
+        nonlocal stop_requested
+        stop_requested = True
+
+    signal.signal(signal.SIGINT, handle_stop)
+    signal.signal(signal.SIGTERM, handle_stop)
+
+    logger.info("project root: %s", PROJECT_ROOT)
+    logger.info("source=%s input=%s comm=%s", cfg["runtime"]["source"], cfg["runtime"]["input"], cfg["serial"]["comm"])
+
+    comm = make_comm(cfg)
+    if args.serial_test:
+        return run_serial_test(comm, logger)
+    if args.motion_test:
+        return run_motion_test(comm, logger, delay=float(cfg["serial"].get("motion_test_delay", 0.3)))
+    if args.send:
+        return run_single_send(comm, logger, args.send)
+
+    detector = None
+    source = None
+
+    max_frames = int(cfg["runtime"]["max_frames"] or 0)
+    frame_count = 0
+    last_sent = None
+    send_interval = float(cfg["control"].get("send_interval", 0.1))
+    red_stop_interval = float(cfg["control"].get("red_stop_interval", 0.3))
+    last_send_time = 0.0
+
+    comm.open()
+    try:
+        if not enter_serial_mode_if_needed(comm, logger, cfg):
+            return 1
+        model_cfg = cfg["model"]
+        detector = YoloDetector(
+            model_path=model_cfg["path"],
+            labels_path=model_cfg["labels"],
+            class_num=int(model_cfg["class_num"]),
+            input_shape=(int(model_cfg["input_height"]), int(model_cfg["input_width"])),
+            conf_thres=float(model_cfg["conf_thres"]),
+            iou_thres=float(model_cfg["iou_thres"]),
+            device_id=int(model_cfg["device_id"]),
+            no_detector_ok=bool(model_cfg["no_detector_ok"]),
+        )
+        traffic = TrafficLightRecognizer(**cfg["traffic_light"])
+        lane = LaneDetector()
+        decision = DecisionEngine(
+            safe_speed=float(cfg["control"]["safe_speed"]),
+            lane_deadband=float(cfg["control"]["lane_deadband"]),
+            tracking_config=make_tracking_config(cfg),
+        )
+        source = FrameSource(
+            source=cfg["runtime"]["source"],
+            input_path=cfg["runtime"]["input"],
+            camera_id=int(cfg["runtime"]["camera_id"]),
+        )
+
+        while not stop_requested:
+            ok, frame = source.read()
+            if not ok or frame is None:
+                state = VisionState(frame_ok=False)
+                command = decision.decide(state)
+                text = command.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
+                result = send_and_log(comm, logger, text, "frame end/error")
+                logger.info("frame end/error -> TX=%s status=%s RX=%s", text, result.status, result.line)
+                break
+
+            t0 = time.time()
+            try:
+                detections = detector.detect(frame)
+            except Exception:
+                logger.exception("detector inference failed")
+                send_safe_stop(comm, logger, "inference_exception")
+                return 1
+            traffic_state = traffic.update(frame, detections)
+            lane_offset = lane.detect(frame)
+            state = VisionState(
+                traffic_light=traffic_state,
+                lane_offset=lane_offset,
+                line_valid=lane_offset is not None,
+                image_width=int(frame.shape[1]),
+                frame_ok=True,
+                detections_count=len(detections),
+            )
+            motion = decision.decide(state)
+            text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
+
+            now = time.time()
+            repeat_interval = red_stop_interval if motion.mode == "RED_STOP" and text == "S" else send_interval
+            if text != last_sent or now - last_send_time >= repeat_interval:
+                result = send_and_log(comm, logger, text, "control")
+                decision.set_comm_error(is_unsafe_serial_status(result.status))
+                if is_unsafe_serial_status(result.status):
+                    return 1
+                last_sent = text
+                last_send_time = now
+                rx_text = result.line
+                tx_status = result.status
+            else:
+                rx_text = ""
+                tx_status = "skipped"
+
+            elapsed = max(1e-6, time.time() - t0)
+            logger.info(
+                "frame=%d det=%d traffic=%s lane=%s mode=%s TX=%s status=%s RX=%s fps=%.1f",
+                frame_count,
+                len(detections),
+                traffic_state,
+                "None" if lane_offset is None else f"{lane_offset:.2f}",
+                motion.mode,
+                text,
+                tx_status,
+                rx_text,
+                1.0 / elapsed,
+            )
+
+            debug_frame = None
+            if cfg["runtime"]["show"] or cfg["runtime"]["save_debug"]:
+                debug_frame = draw_detections(frame, detections)
+            if cfg["runtime"]["save_debug"]:
+                os.makedirs(cfg["runtime"]["save_debug"], exist_ok=True)
+                cv2.imwrite(os.path.join(cfg["runtime"]["save_debug"], f"frame_{frame_count:06d}.jpg"), debug_frame)
+            if cfg["runtime"]["show"]:
+                cv2.imshow("intelligent-car", debug_frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+
+            frame_count += 1
+            if max_frames and frame_count >= max_frames:
+                break
+    except KeyboardInterrupt:
+        logger.warning("keyboard interrupt, entering safe stop")
+        send_safe_stop(comm, logger, "keyboard_interrupt")
+        return 130
+    except Exception:
+        logger.exception("runtime exception, entering safe stop")
+        send_safe_stop(comm, logger, "runtime_exception")
+        return 1
+    finally:
+        send_safe_stop(comm, logger, "exit")
+        if source is not None:
+            source.release()
+        if detector is not None:
+            detector.close()
+        comm.close()
+        if cfg["runtime"]["show"]:
+            cv2.destroyAllWindows()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

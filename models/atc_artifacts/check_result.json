@@ -1,0 +1,1944 @@
+{
+  "fail": 0,
+  "name": "",
+  "op": [
+    {
+      "name": "node_conv2d",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_1",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_1",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_1",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_2",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_2",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_2",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_3",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_3",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_3",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_4",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_4",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_4",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_5",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_5",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_5",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_6",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_6",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_6",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_7",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_7",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_7",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_8",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_8",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_8",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_9",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_9",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_9",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_10",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_10",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_10",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_1",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_11",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_11",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_11",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_12",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_12",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_12",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_2",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_13",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_13",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_13",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_1",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_14",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_14",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_14",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_15",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_15",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_15",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_16",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_16",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_16",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_17",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_17",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_17",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_18",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_18",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_18",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_3",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_19",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_19",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_19",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_20",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_20",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_20",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_4",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_21",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_21",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_21",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_22",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_22",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_22",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_5",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_23",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_23",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_23",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_2",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_24",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_24",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_24",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_25",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_25",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_25",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_26",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_26",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_26",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_27",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_27",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_27",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_28",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_28",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_28",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_add_6",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_conv2d_29",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_29",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_29",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_3",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_30",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_30",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_30",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_31",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_31",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_31",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_max_pool2d",
+      "result": "success",
+      "type": "ai.onnx::18::MaxPool"
+    },
+    {
+      "name": "node_max_pool2d_1",
+      "result": "success",
+      "type": "ai.onnx::18::MaxPool"
+    },
+    {
+      "name": "node_max_pool2d_2",
+      "result": "success",
+      "type": "ai.onnx::18::MaxPool"
+    },
+    {
+      "name": "node_cat_4",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_32",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_32",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_32",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_33",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_33",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_33",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_upsample_nearest2d",
+      "result": "success",
+      "type": "ai.onnx::18::Resize"
+    },
+    {
+      "name": "node_cat_5",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_34",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_34",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_34",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_35",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_35",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_35",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_36",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_36",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_36",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_37",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_37",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_37",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_6",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_38",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_38",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_38",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_39",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_39",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_39",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_upsample_nearest2d_1",
+      "result": "success",
+      "type": "ai.onnx::18::Resize"
+    },
+    {
+      "name": "node_cat_7",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_40",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_40",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_40",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_41",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_41",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_41",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_42",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_42",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_42",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_43",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_43",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_43",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_8",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_44",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_44",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_44",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_45",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_45",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_45",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_9",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_46",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_46",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_46",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_47",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_47",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_47",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_48",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_48",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_48",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_49",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_49",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_49",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_10",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_50",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_50",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_50",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_51",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_51",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_51",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_11",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_52",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_52",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_52",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_53",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_53",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_53",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_54",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_54",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_54",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_55",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_55",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_55",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_cat_12",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_conv2d_56",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_sigmoid_56",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_mul_56",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_conv2d_57",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_view",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_permute",
+      "result": "success",
+      "type": "ai.onnx::18::Transpose"
+    },
+    {
+      "name": "node_sigmoid_57",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_slice_1",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_57",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_sub",
+      "result": "success",
+      "type": "ai.onnx::18::Sub"
+    },
+    {
+      "name": "node_add_7",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_mul_58",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_2",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_59",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_pow_1",
+      "result": "success",
+      "type": "ai.onnx::18::Pow"
+    },
+    {
+      "name": "node_mul_60",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_3",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_cat_13",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_view_1",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_conv2d_58",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_view_2",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_permute_1",
+      "result": "success",
+      "type": "ai.onnx::18::Transpose"
+    },
+    {
+      "name": "node_sigmoid_58",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_slice_4",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_61",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_sub_1",
+      "result": "success",
+      "type": "ai.onnx::18::Sub"
+    },
+    {
+      "name": "node_add_8",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_mul_62",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_5",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_63",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_pow_2",
+      "result": "success",
+      "type": "ai.onnx::18::Pow"
+    },
+    {
+      "name": "node_mul_64",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_6",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_cat_14",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_view_3",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_conv2d_59",
+      "result": "success",
+      "type": "ai.onnx::18::Conv"
+    },
+    {
+      "name": "node_view_4",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_permute_2",
+      "result": "success",
+      "type": "ai.onnx::18::Transpose"
+    },
+    {
+      "name": "node_sigmoid_59",
+      "result": "success",
+      "type": "ai.onnx::18::Sigmoid"
+    },
+    {
+      "name": "node_slice_7",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_65",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_sub_2",
+      "result": "success",
+      "type": "ai.onnx::18::Sub"
+    },
+    {
+      "name": "node_add_9",
+      "result": "success",
+      "type": "ai.onnx::18::Add"
+    },
+    {
+      "name": "node_mul_66",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_8",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_mul_67",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_pow_3",
+      "result": "success",
+      "type": "ai.onnx::18::Pow"
+    },
+    {
+      "name": "node_mul_68",
+      "result": "success",
+      "type": "ai.onnx::18::Mul"
+    },
+    {
+      "name": "node_slice_9",
+      "result": "success",
+      "type": "ai.onnx::18::Slice"
+    },
+    {
+      "name": "node_cat_15",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "node_view_5",
+      "result": "success",
+      "type": "ai.onnx::18::Reshape"
+    },
+    {
+      "name": "node_cat_16",
+      "result": "success",
+      "type": "ai.onnx::18::Concat"
+    },
+    {
+      "name": "images",
+      "result": "success",
+      "type": "Input"
+    },
+    {
+      "name": "model.0.conv.bias_0",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.0.conv.weight_1",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.1.conv.bias_2",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.1.conv.weight_3",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.10.conv.bias_4",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.10.conv.weight_5",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv1.conv.bias_6",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv1.conv.weight_7",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv2.conv.bias_8",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv2.conv.weight_9",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv3.conv.bias_10",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.cv3.conv.weight_11",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.m.0.cv1.conv.bias_12",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.m.0.cv1.conv.weight_13",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.m.0.cv2.conv.bias_14",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.13.m.0.cv2.conv.weight_15",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.14.conv.bias_16",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.14.conv.weight_17",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv1.conv.bias_18",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv1.conv.weight_19",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv2.conv.bias_20",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv2.conv.weight_21",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv3.conv.bias_22",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.cv3.conv.weight_23",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.m.0.cv1.conv.bias_24",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.m.0.cv1.conv.weight_25",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.m.0.cv2.conv.bias_26",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.17.m.0.cv2.conv.weight_27",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.18.conv.bias_28",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.18.conv.weight_29",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv1.conv.bias_30",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv1.conv.weight_31",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv2.conv.bias_32",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv2.conv.weight_33",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv3.conv.bias_34",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.cv3.conv.weight_35",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.m.0.cv1.conv.bias_36",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.m.0.cv1.conv.weight_37",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.m.0.cv2.conv.bias_38",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.2.m.0.cv2.conv.weight_39",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv1.conv.bias_40",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv1.conv.weight_41",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv2.conv.bias_42",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv2.conv.weight_43",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv3.conv.bias_44",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.cv3.conv.weight_45",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.m.0.cv1.conv.bias_46",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.m.0.cv1.conv.weight_47",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.m.0.cv2.conv.bias_48",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.20.m.0.cv2.conv.weight_49",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.21.conv.bias_50",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.21.conv.weight_51",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv1.conv.bias_52",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv1.conv.weight_53",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv2.conv.bias_54",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv2.conv.weight_55",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv3.conv.bias_56",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.cv3.conv.weight_57",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.m.0.cv1.conv.bias_58",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.m.0.cv1.conv.weight_59",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.m.0.cv2.conv.bias_60",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.23.m.0.cv2.conv.weight_61",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_0_62",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_1_63",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_2_64",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_3_65",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_4_66",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.lifted_tensor_5_67",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.0.bias_68",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.0.weight_69",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.1.bias_70",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.1.weight_71",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.2.bias_72",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.24.m.2.weight_73",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.3.conv.bias_74",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.3.conv.weight_75",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv1.conv.bias_76",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv1.conv.weight_77",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv2.conv.bias_78",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv2.conv.weight_79",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv3.conv.bias_80",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.cv3.conv.weight_81",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.0.cv1.conv.bias_82",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.0.cv1.conv.weight_83",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.0.cv2.conv.bias_84",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.0.cv2.conv.weight_85",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.1.cv1.conv.bias_86",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.1.cv1.conv.weight_87",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.1.cv2.conv.bias_88",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.4.m.1.cv2.conv.weight_89",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.5.conv.bias_90",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.5.conv.weight_91",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv1.conv.bias_92",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv1.conv.weight_93",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv2.conv.bias_94",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv2.conv.weight_95",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv3.conv.bias_96",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.cv3.conv.weight_97",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.0.cv1.conv.bias_98",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.0.cv1.conv.weight_99",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.0.cv2.conv.bias_100",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.0.cv2.conv.weight_101",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.1.cv1.conv.bias_102",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.1.cv1.conv.weight_103",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.1.cv2.conv.bias_104",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.1.cv2.conv.weight_105",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.2.cv1.conv.bias_106",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.2.cv1.conv.weight_107",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.2.cv2.conv.bias_108",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.6.m.2.cv2.conv.weight_109",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.7.conv.bias_110",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.7.conv.weight_111",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv1.conv.bias_112",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv1.conv.weight_113",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv2.conv.bias_114",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv2.conv.weight_115",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv3.conv.bias_116",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.cv3.conv.weight_117",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.m.0.cv1.conv.bias_118",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.m.0.cv1.conv.weight_119",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.m.0.cv2.conv.bias_120",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.8.m.0.cv2.conv.weight_121",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.9.cv1.conv.bias_122",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.9.cv1.conv.weight_123",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.9.cv2.conv.bias_124",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "model.9.cv2.conv.weight_125",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "scalar_tensor_default_126",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "select_127",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "select_1_128",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "select_2_129",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_103_130",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_11_131",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_15_132",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_19_133",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_23_134",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_24_135",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_25_136",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_3_137",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_43_138",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_52_139",
+      "result": "success",
+      "type": "Constant"
+    },
+    {
+      "name": "val_59_140",
+      "result": "success",
+      "type": "Constant"
+    }
+  ],
+  "pass": 387,
+  "result": "success",
+  "total": 387
+}
