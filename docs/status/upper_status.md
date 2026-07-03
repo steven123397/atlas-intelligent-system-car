@@ -52,6 +52,7 @@ Atlas 运行目录：
 - 支持串口测试、单条命令发送、基础运动测试。
 - 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
 - 文档体系已整理为 `background/`、`design/`、`plan/`、`status/` 四类。
+- 已新增运行流水线实施计划，作为后续结构化日志、状态层、控制节拍和 Worker 拆分的开发入口。
 
 ## 4. 已验证内容
 
@@ -90,14 +91,14 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
 | `--no-detector-ok` | 语义不完整 | 模型路径存在但 ACL 环境缺失时仍会尝试加载检测器。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
-| 计划文档 | 已建立 | `docs/plan/` 用于存放可直接指导上位机 agent 开工的实施计划。 |
+| 计划文档 | 已补充 | `docs/plan/control_implementation_plan.md` 和 `docs/plan/runtime_pipeline_implementation_plan.md` 可直接指导上位机 agent 开工。 |
 
 ## 6. 下一步
 
-1. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
-2. 增强 `--no-detector-ok`，让 dry-run 在无 ACL 环境下也能跳过检测器。
-3. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色。
-4. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
-5. 建立离线回放：图片/视频 -> 推理 -> 决策 -> 串口命令日志。
+1. 按 `docs/plan/runtime_pipeline_implementation_plan.md` 先建立结构化日志和离线回放记录。
+2. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
+3. 增强 `--no-detector-ok`，让 dry-run 在无 ACL 环境下也能跳过检测器。
+4. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色。
+5. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
 
 后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。
