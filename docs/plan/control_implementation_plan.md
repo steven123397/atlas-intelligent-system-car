@@ -1,5 +1,7 @@
 # Atlas 循迹红绿灯串口控制实现状态与计划
 
+更新时间：2026-07-05
+
 本文档记录当前串口控制与循迹决策的实现状态，以及后续需要继续优化的方向。
 
 ## 1. 协议调整
@@ -21,7 +23,7 @@ HELP
 W fl fr rl rr
 ```
 
-历史代码中的主输出需要调整：
+历史代码中的旧输出不得作为新主输出。当前映射约束：
 
 | 旧输出 | 新输出 |
 | --- | --- |
@@ -33,14 +35,22 @@ W fl fr rl rr
 
 第一阶段独立串口和控制闭环已经形成 MVP，不强依赖真实视觉模型也可以做 dry-run 和串口冒烟测试。
 
+2026-07-05 后，运行流水线计划中的结构化日志、运行数据结构、状态层、控制节拍和可选 Worker 基础设施也已落地。当前默认仍使用顺序主循环，不默认启用多线程 Worker。
+
 已具备：
 
 1. 串口 dry-run 和 serial-test。
 2. 单条命令发送。
 3. 基础运动测试序列。
 4. 视觉状态到 `T/S/F/SL/SR` 的映射。
-5. 红黄绿灯防抖和状态机。
+5. 红黄绿灯防抖和状态估计。
 6. OM 模型加载和 YOLO 后处理。
+7. `FramePacket`、`DetectionSnapshot`、`PerceptionState`、`RuntimeHealth` 运行数据结构。
+8. `StateEstimator` 状态层：UNKNOWN 保持、线丢失计时、状态新鲜度和健康状态。
+9. `ControlTick` 控制节拍：命令变化、发送间隔和红灯重复停车判断。
+10. `--runtime-log <path>` JSONL 运行记录。
+11. Windows 本地 dry-run 验证环境，见 `requirements-local.txt`。
+12. `--no-detector-ok` 在本地缺少 Atlas 模型和 labels 时可以继续 dry-run。
 
 尚未完成：
 
@@ -57,12 +67,18 @@ src/comm/stm32_serial.py
 src/comm/dry_run_comm.py
 src/control/motion_command.py
 src/control/decision.py
+src/control/state.py
+src/control/state_estimator.py
+src/control/control_tick.py
 src/control/tracking_controller.py
+src/runtime/queues.py
+src/runtime/workers.py
 src/vision/frame_source.py
 src/vision/lane_detector.py
 src/vision/traffic_light.py
 src/vision/yolo_detector.py
 src/vision/yolo_postprocess.py
+src/utils/runtime_log.py
 src/main.py
 config.yaml
 ```
@@ -72,10 +88,37 @@ config.yaml
 ```text
 src/vision/lane_detector.py
 src/vision/traffic_light.py
+src/control/state_estimator.py
 src/control/tracking_controller.py
 ```
 
+说明：
+
+- `StateEstimator` 负责稳定状态和新鲜度，不直接写串口。
+- `DecisionEngine` 负责行为优先级，不直接处理摄像头和串口细节。
+- `TrackingController` 负责循迹、线丢失搜索和速度/角度输出。
+- `ControlTick` 负责是否发送命令，不直接打开串口。
+- `src/runtime/` 只提供后续 Worker/有界队列基础设施，当前默认主流程仍是顺序主循环。
+
 ## 4. 串口功能计划
+
+Windows 本地 dry-run 验证：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-local.txt
+.venv\Scripts\python.exe src\main.py --comm dry-run --serial-test
+.venv\Scripts\python.exe src\main.py --comm dry-run --motion-test
+.venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\control_smoke.jsonl
+```
+
+本地脚本入口：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode smoke
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode serial-test
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode motion-test
+```
 
 命令行建议：
 
@@ -86,6 +129,15 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "F 300"
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "S"
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
+```
+
+Atlas 脚本入口：
+
+```bash
+./scripts/atlas_run.sh --source none --comm dry-run --max-frames 1 --no-detector-ok
+./scripts/atlas_run.sh --comm dry-run --serial-test
+./scripts/atlas_run.sh --comm serial --serial /dev/ttyAMA0 --serial-test
+./scripts/atlas_run.sh --comm serial --serial /dev/ttyAMA0 --motion-test
 ```
 
 `--serial-test` 发送：
@@ -123,27 +175,31 @@ encoding = ASCII
 
 ## 5. 循迹控制计划
 
-视觉模块输出：
+状态层输出：
 
 ```text
-line_valid
-line_center_x
-image_width
-traffic_state
-confidence
+PerceptionState:
+  lane_valid
+  lane_offset
+  image_width
+  traffic_light
+  traffic_confidence
+  frame_age_ms
+  perception_age_ms
+  health
 ```
 
-误差：
+误差优先使用 `lane_offset`：
 
 ```text
-error = (line_center_x - image_width / 2) / (image_width / 2)
+lane_offset = (line_center_x - image_width / 2) / (image_width / 2)
 ```
 
 PD 控制：
 
 ```text
-angle = clamp(Kp * error + Kd * (error - last_error) / dt, -45, 45)
-speed = base_speed * (1 - slow_ratio * abs(error))
+angle = clamp(Kp * lane_offset + Kd * d_error, -45, 45)
+speed = base_speed * (1 - slow_ratio * abs(lane_offset))
 speed = clamp(speed, 200, 800)
 ```
 
@@ -171,6 +227,8 @@ error > 0.25  -> SR 300
 error < -0.25 -> SL 300
 ```
 
+当前 `LaneDetector` 仍是原型级，现场前需要用真实赛道图像调 ROI、阈值和线中心估计。
+
 ## 6. 红黄绿灯计划
 
 状态：
@@ -189,6 +247,14 @@ stable_frames = 3..5
 stable_time = 300..500ms
 ```
 
+当前实现位置：
+
+```text
+src/vision/traffic_light.py     单帧 ROI HSV 和连续帧稳定输出
+src/control/state_estimator.py  UNKNOWN 保持和状态新鲜度
+src/control/control_tick.py     RED_STOP 重复发送 S
+```
+
 动作：
 
 ```text
@@ -204,6 +270,7 @@ UNKNOWN >= 1s -> slow tracking or S
 - Ctrl+C、异常、摄像头断开、推理异常：发送 `S`。
 - 串口 `ERR`、`timeout`、`UNKNOWN`：进入安全状态并发送 `S`。
 - 线丢失：短时低速搜索，超时后发送 `S`。
+- 帧或感知结果过期：进入 `ERROR_STOP` 并发送 `S`。
 - 不使用 `F 1000` 起步。
 - 正常循迹不使用 `W`。
 
@@ -211,8 +278,18 @@ UNKNOWN >= 1s -> slow tracking or S
 
 基础验收：
 
+```powershell
+.venv\Scripts\python.exe -m compileall -q src
+.venv\Scripts\python.exe src\main.py --comm dry-run --serial-test
+.venv\Scripts\python.exe src\main.py --comm dry-run --motion-test
+.venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\control_smoke.jsonl
+```
+
+Atlas 端验收：
+
 ```bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
+/usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
 /usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
@@ -226,3 +303,12 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 红灯稳定时输出 `S`。
 - 黄灯稳定时降速。
 - 绿灯稳定时正常速度。
+
+## 9. 后续建议
+
+优先顺序：
+
+1. 用真实摄像头验证 `FrameSource(camera)`、YOLO 检测、HSV 判色和 JSONL 运行记录。
+2. 用现场图片和视频调 `LaneDetector`。
+3. 补充 Atlas 运行脚本，默认加载 Ascend 环境并使用 Miniconda Python。
+4. 只有确认摄像头、推理、显示保存或串口发送互相阻塞时，才启用 `src/runtime/` Worker/队列拆分。

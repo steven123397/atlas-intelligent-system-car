@@ -65,6 +65,7 @@ Atlas 运行目录：
 - 已完成运行流水线实施计划五个阶段：结构化日志、运行数据结构、独立状态层、控制节拍、可选 Worker/有界队列基础设施。
 - 本地 dry-run 支持 `--runtime-log <path>` 输出 JSONL 运行记录。
 - `--no-detector-ok` 已支持本地缺少 Atlas 模型和 labels 时继续 dry-run。
+- 已补充 `scripts/atlas_run.sh` 和 `scripts/local_dry_run.ps1`，减少手动输入长命令。
 
 ## 4. 已验证内容
 
@@ -119,9 +120,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 1. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色和 JSONL 运行记录。
 2. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
-3. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
-4. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
-5. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
+3. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
+4. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
 
 后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。
 

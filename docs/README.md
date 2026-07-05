@@ -60,12 +60,26 @@ python -m venv .venv
 .venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\smoke.jsonl
 ```
 
+也可以使用本地脚本：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode smoke
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode serial-test
+powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode motion-test
+```
+
 在 Atlas 上运行本项目时，先加载 Ascend 环境，再使用 Miniconda Python：
 
 ```bash
 cd /home/HwHiAiUser/intelligent-car
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 /usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
+```
+
+也可以使用脚本入口：
+
+```bash
+./scripts/atlas_run.sh --source none --comm dry-run --max-frames 1 --no-detector-ok
 ```
 
 系统 `/usr/bin/python3` 当前不是本项目运行环境。
