@@ -18,6 +18,7 @@ if PROJECT_ROOT not in sys.path:
 from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
 from src.control.decision import DecisionEngine, VisionState
+from src.control.state import DetectionSnapshot, FramePacket
 from src.control.tracking_controller import TrackingConfig
 from src.utils.config import deep_update, load_yaml_config
 from src.utils.logger import setup_logger
@@ -421,22 +422,37 @@ def main() -> int:
                 break
 
             t0 = time.time()
+            frame_packet = FramePacket.create(
+                frame_id=frame_count,
+                source=str(cfg["runtime"]["source"]),
+                image=frame,
+            )
             try:
-                detections = detector.detect(frame)
+                detection_t0 = time.time()
+                detections = detector.detect(frame_packet.image)
+                detection_snapshot = DetectionSnapshot(
+                    detections=detections,
+                    latency_ms=round((time.time() - detection_t0) * 1000.0, 3),
+                )
             except Exception:
                 logger.exception("detector inference failed")
                 send_safe_stop(comm, logger, "inference_exception")
                 return 1
-            traffic_state = traffic.update(frame, detections)
+            traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
-            lane_offset = lane.detect(frame)
+            lane_offset = lane.detect(frame_packet.image)
             state = VisionState(
+                frame_id=frame_packet.frame_id,
+                timestamp_ms=frame_packet.timestamp_ms,
+                frame_age_ms=frame_packet.age_ms(),
+                perception_age_ms=detection_snapshot.age_ms(),
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
                 line_valid=lane_offset is not None,
-                image_width=int(frame.shape[1]),
+                lane_valid=lane_offset is not None,
+                image_width=int(frame_packet.image.shape[1]),
                 frame_ok=True,
-                detections_count=len(detections),
+                detections_count=detection_snapshot.count,
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
@@ -462,7 +478,7 @@ def main() -> int:
                     frame_id=frame_count,
                     timestamp_ms=int(time.time() * 1000),
                     source=str(cfg["runtime"]["source"]),
-                    detections_count=len(detections),
+                    detections_count=detection_snapshot.count,
                     traffic_raw=traffic_raw,
                     traffic_stable=traffic_state,
                     lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
@@ -480,7 +496,7 @@ def main() -> int:
             logger.info(
                 "frame=%d det=%d traffic=%s lane=%s mode=%s TX=%s status=%s RX=%s fps=%.1f",
                 frame_count,
-                len(detections),
+                detection_snapshot.count,
                 traffic_state,
                 "None" if lane_offset is None else f"{lane_offset:.2f}",
                 motion.mode,
@@ -492,7 +508,7 @@ def main() -> int:
 
             debug_frame = None
             if cfg["runtime"]["show"] or cfg["runtime"]["save_debug"]:
-                debug_frame = draw_detections(frame, detections)
+                debug_frame = draw_detections(frame_packet.image, detection_snapshot.detections)
             if cfg["runtime"]["save_debug"]:
                 os.makedirs(cfg["runtime"]["save_debug"], exist_ok=True)
                 cv2.imwrite(os.path.join(cfg["runtime"]["save_debug"], f"frame_{frame_count:06d}.jpg"), debug_frame)

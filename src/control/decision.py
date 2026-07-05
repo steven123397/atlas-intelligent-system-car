@@ -1,22 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Optional
 
 from .motion_command import MotionCommand
+from .state import PerceptionState
 from .tracking_controller import TrackingConfig, TrackingController
 
 
-@dataclass
-class VisionState:
-    traffic_light: str = "UNKNOWN"
-    lane_offset: Optional[float] = None
-    line_valid: Optional[bool] = None
-    line_center_x: Optional[float] = None
-    image_width: Optional[int] = None
-    confidence: float = 0.0
-    frame_ok: bool = True
-    detections_count: int = 0
+VisionState = PerceptionState
 
 
 class DecisionEngine:
@@ -34,7 +25,7 @@ class DecisionEngine:
     def set_comm_error(self, has_error: bool) -> None:
         self.comm_error = has_error
 
-    def decide(self, state: VisionState) -> MotionCommand:
+    def decide(self, state: PerceptionState) -> MotionCommand:
         line_valid = state.line_valid
         if line_valid is None:
             line_valid = state.lane_offset is not None or (
