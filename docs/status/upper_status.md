@@ -1,6 +1,6 @@
 # 上位机源码状态
 
-更新时间：2026-07-03
+更新时间：2026-07-05
 
 本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
 
@@ -29,6 +29,14 @@ remote: ssh://atlas-hw/home/HwHiAiUser/repos/intelligent-car.git
 initial commit: c8e6de0 initial atlas upper computer
 ```
 
+2026-07-05 临时规则：
+
+```text
+Atlas 板子和板上远程仓库暂时不稳定。
+后续上位机源码开发先在 Windows 本地 upper_computer/ 仓库完成。
+只做本地提交，暂时不 git pull、不 git push、不做远程同步。
+```
+
 Windows 本机克隆目录：
 
 ```text
@@ -43,7 +51,8 @@ Atlas 运行目录：
 
 ## 3. 已完成能力
 
-- 上位机源码已进入 Git over SSH 协作流程。
+- 上位机源码已完成 Git over SSH 初始同步流程。
+- 由于 Atlas 板子问题，Git over SSH 远程同步暂时暂停；当前开发以本地提交为准。
 - 支持 `image`、`video`、`camera`、`none` 输入源。
 - 支持 Atlas OM 模型加载和 YOLOv5 后处理。
 - 支持 `traffic_light` 检测框内 HSV 判色。
@@ -88,6 +97,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | --- | --- | --- |
 | 摄像头实测 | 未完成 | 尚未确认车载摄像头曝光、视角、帧率和 OpenCV 采集接口。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
+| Atlas 远程同步 | 暂停 | 板子和板上远程仓库暂时不稳定，当前不要 `git pull` 或 `git push`。 |
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
 | `--no-detector-ok` | 语义不完整 | 模型路径存在但 ACL 环境缺失时仍会尝试加载检测器。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
@@ -102,3 +112,5 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 5. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
 
 后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。
+
+远程同步恢复前，所有上位机源码修改只需要在本地 `upper_computer/` 仓库提交。

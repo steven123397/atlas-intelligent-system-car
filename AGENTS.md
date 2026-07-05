@@ -43,7 +43,9 @@ Use `S` for stop, `T speed angle` for turning while moving, and `ST` for status.
 ## Development Rule
 
 - Work on branch `main`.
-- Pull before editing: `git pull --ff-only`.
+- Temporary local-only rule since 2026-07-05: the Atlas board and the remote repo hosted on it are not reliable enough for normal sync. Do not run `git pull`, `git push`, or other remote-sync commands unless the user explicitly says remote sync has resumed.
+- Before editing, check local state with `git status --short --branch`.
+- Commit completed upper-computer changes locally in this repository.
 - Keep generated model artifacts, logs, videos, caches, and archives out of Git.
 - Prefer small changes in `src/` with matching documentation updates under `docs/`.
 - Use `docs/plan/` for implementation plans produced by project-level research/design. Start from these plan documents before editing `src/`.

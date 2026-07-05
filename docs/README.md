@@ -31,7 +31,23 @@ docs/plan/control_implementation_plan.md
 | `design/runtime_architecture.md` | 当前源码结构、运行环境、主流程和已知技术风险。 |
 | `plan/README.md` | 上位机实施计划索引。 |
 | `plan/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
+| `plan/runtime_pipeline_implementation_plan.md` | 结构化日志、离线回放、状态层、控制节拍和 Worker 拆分计划。 |
 | `status/upper_status.md` | 上位机源码当前状态、验证记录和下一步。 |
+
+## 当前开发方式
+
+2026-07-05 起，由于 Atlas 板子和板上远程仓库暂时不稳定，上位机源码开发先采用本地-only 方式：
+
+```text
+D:\codex_project\Intelligent-System-Car\upper_computer
+```
+
+开发规则：
+
+- 只在本地 `upper_computer/` 仓库修改、验证和提交。
+- 暂时不要执行 `git pull`、`git push` 或其他远程同步命令。
+- 每次修改前先执行 `git status --short --branch`，确认本地工作区状态。
+- 远程同步恢复前，Atlas 上的裸仓库和运行目录只作为历史背景，不作为当前开发入口。
 
 ## 当前运行方式
 
