@@ -17,6 +17,7 @@ if PROJECT_ROOT not in sys.path:
 
 from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
+from src.control.control_tick import ControlTick, ControlTickConfig
 from src.control.decision import DecisionEngine, VisionState
 from src.control.state import DetectionSnapshot, FramePacket
 from src.control.state_estimator import StateEstimator, StateEstimatorConfig
@@ -242,6 +243,14 @@ def make_state_estimator_config(cfg: Dict[str, Any]) -> StateEstimatorConfig:
     )
 
 
+def make_control_tick_config(cfg: Dict[str, Any]) -> ControlTickConfig:
+    control = cfg["control"]
+    return ControlTickConfig(
+        send_interval=float(control.get("send_interval", 0.1)),
+        red_stop_interval=float(control.get("red_stop_interval", 0.3)),
+    )
+
+
 def is_unsafe_serial_status(status: str) -> bool:
     return status in {"ERR", "timeout", "UNKNOWN"}
 
@@ -375,11 +384,6 @@ def main() -> int:
 
     max_frames = int(cfg["runtime"]["max_frames"] or 0)
     frame_count = 0
-    last_sent = None
-    send_interval = float(cfg["control"].get("send_interval", 0.1))
-    red_stop_interval = float(cfg["control"].get("red_stop_interval", 0.3))
-    last_send_time = 0.0
-
     comm.open()
     try:
         if not enter_serial_mode_if_needed(comm, logger, cfg):
@@ -398,6 +402,7 @@ def main() -> int:
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
         lane = LaneDetector()
         state_estimator = StateEstimator(make_state_estimator_config(cfg))
+        control_tick = ControlTick(make_control_tick_config(cfg))
         decision = DecisionEngine(
             safe_speed=float(cfg["control"]["safe_speed"]),
             lane_deadband=float(cfg["control"]["lane_deadband"]),
@@ -465,20 +470,18 @@ def main() -> int:
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
 
-            now = time.time()
-            repeat_interval = red_stop_interval if motion.mode == "RED_STOP" and text == "S" else send_interval
-            if text != last_sent or now - last_send_time >= repeat_interval:
+            tick = control_tick.evaluate(text, motion)
+            if tick.should_send:
                 result = send_and_log(comm, logger, text, "control")
                 decision.set_comm_error(is_unsafe_serial_status(result.status))
                 if is_unsafe_serial_status(result.status):
                     return 1
-                last_sent = text
-                last_send_time = now
+                control_tick.mark_sent(text)
                 rx_text = result.line
                 tx_status = result.status
             else:
                 rx_text = ""
-                tx_status = "skipped"
+                tx_status = tick.tx_status
 
             elapsed = max(1e-6, time.time() - t0)
             recorder.record(
