@@ -66,6 +66,14 @@ class PerceptionState:
     traffic_light: str = "UNKNOWN"
     traffic_confidence: float = 0.0
     obstacle_state: str = "NONE"
+    lead_car_visible: bool = False
+    lead_car_confidence: float = 0.0
+    lead_car_offset: Optional[float] = None
+    lead_car_distance_level: str = "UNKNOWN"
+    lead_car_box_height_ratio: float = 0.0
+    lead_car_box_area_ratio: float = 0.0
+    lead_car_stable_frames: int = 0
+    lead_car_lost_frames: int = 0
     target_car_visible: bool = False
     target_car_offset: Optional[float] = None
     target_car_distance_level: str = "UNKNOWN"
@@ -88,4 +96,12 @@ class PerceptionState:
             self.traffic_confidence = self.confidence
         elif self.traffic_confidence and not self.confidence:
             self.confidence = self.traffic_confidence
+        if self.lead_car_visible:
+            self.target_car_visible = True
+            self.target_car_offset = self.lead_car_offset
+            self.target_car_distance_level = self.lead_car_distance_level
+        elif self.target_car_visible:
+            self.lead_car_visible = True
+            self.lead_car_offset = self.target_car_offset
+            self.lead_car_distance_level = self.target_car_distance_level
         self.frame_ok = self.frame_ok and self.health.frame_ok

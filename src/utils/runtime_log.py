@@ -16,6 +16,10 @@ class RuntimeLogRecord:
     traffic_stable: str = "UNKNOWN"
     lane_offset: float | None = None
     line_valid: bool = False
+    lead_car_present: bool = False
+    lead_car_offset: float | None = None
+    lead_car_distance_level: str = "UNKNOWN"
+    lead_car_confidence: float = 0.0
     behavior_mode: str = ""
     motion_command: str = ""
     serial_tx: str = ""

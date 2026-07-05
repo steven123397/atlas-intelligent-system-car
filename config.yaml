@@ -40,6 +40,15 @@ control:
   unknown_timeout: 1.0
   send_interval: 0.1
   red_stop_interval: 0.3
+  follow_enabled: true
+  follow_near_speed: 250
+  follow_mid_speed: 320
+  follow_far_speed: 420
+  follow_unknown_speed: 250
+  follow_kp: 32.0
+  follow_lane_weight: 0.65
+  follow_lead_weight: 0.35
+  follow_angle_limit: 35
 
 traffic_light:
   stable_frames: 3
@@ -51,6 +60,21 @@ traffic_light:
     - red_light
     - yellow_light
     - green_light
+
+follow_car:
+  lead_labels:
+    - lead_car
+    - lead car
+    - target_car
+    - target car
+  min_confidence: 0.25
+  hold_frames: 3
+  mid_height_ratio: 0.12
+  near_height_ratio: 0.32
+  too_close_height_ratio: 0.52
+  mid_area_ratio: 0.02
+  near_area_ratio: 0.10
+  too_close_area_ratio: 0.22
 
 serial:
   comm: dry-run

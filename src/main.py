@@ -18,7 +18,7 @@ if PROJECT_ROOT not in sys.path:
 from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
 from src.control.control_tick import ControlTick, ControlTickConfig
-from src.control.decision import DecisionEngine, VisionState
+from src.control.decision import DecisionEngine, FollowControlConfig, VisionState
 from src.control.state import DetectionSnapshot, FramePacket
 from src.control.state_estimator import StateEstimator, StateEstimatorConfig
 from src.control.tracking_controller import TrackingConfig
@@ -26,6 +26,7 @@ from src.utils.config import deep_update, load_yaml_config
 from src.utils.logger import setup_logger
 from src.utils.runtime_log import RuntimeLogRecord, RuntimeRecorder
 from src.vision.frame_source import FrameSource
+from src.vision.follow_car import FollowCarRecognizer
 from src.vision.lane_detector import LaneDetector
 from src.vision.traffic_light import TrafficLightRecognizer
 from src.vision.yolo_detector import YoloDetector
@@ -77,6 +78,15 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "perception_stale_timeout": 0.5,
         "send_interval": 0.1,
         "red_stop_interval": 0.3,
+        "follow_enabled": True,
+        "follow_near_speed": 250,
+        "follow_mid_speed": 320,
+        "follow_far_speed": 420,
+        "follow_unknown_speed": 250,
+        "follow_kp": 32.0,
+        "follow_lane_weight": 0.65,
+        "follow_lead_weight": 0.35,
+        "follow_angle_limit": 35,
     },
     "traffic_light": {
         "stable_frames": 3,
@@ -89,6 +99,22 @@ DEFAULT_CONFIG: Dict[str, Any] = {
             "yellow_light",
             "green_light",
         ],
+    },
+    "follow_car": {
+        "lead_labels": [
+            "lead_car",
+            "lead car",
+            "target_car",
+            "target car",
+        ],
+        "min_confidence": 0.25,
+        "hold_frames": 3,
+        "mid_height_ratio": 0.12,
+        "near_height_ratio": 0.32,
+        "too_close_height_ratio": 0.52,
+        "mid_area_ratio": 0.02,
+        "near_area_ratio": 0.10,
+        "too_close_area_ratio": 0.22,
     },
     "serial": {
         "comm": "dry-run",
@@ -251,6 +277,21 @@ def make_control_tick_config(cfg: Dict[str, Any]) -> ControlTickConfig:
     )
 
 
+def make_follow_control_config(cfg: Dict[str, Any]) -> FollowControlConfig:
+    control = cfg["control"]
+    return FollowControlConfig(
+        enabled=bool(control.get("follow_enabled", True)),
+        near_speed=int(control.get("follow_near_speed", 250)),
+        mid_speed=int(control.get("follow_mid_speed", 320)),
+        far_speed=int(control.get("follow_far_speed", 420)),
+        unknown_speed=int(control.get("follow_unknown_speed", 250)),
+        kp=float(control.get("follow_kp", 32.0)),
+        lane_weight=float(control.get("follow_lane_weight", 0.65)),
+        lead_weight=float(control.get("follow_lead_weight", 0.35)),
+        angle_limit=int(control.get("follow_angle_limit", control.get("angle_limit", 35))),
+    )
+
+
 def is_unsafe_serial_status(status: str) -> bool:
     return status in {"ERR", "timeout", "UNKNOWN"}
 
@@ -400,6 +441,7 @@ def main() -> int:
             no_detector_ok=bool(model_cfg["no_detector_ok"]),
         )
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
+        follow_car = FollowCarRecognizer(**cfg["follow_car"])
         lane = LaneDetector()
         state_estimator = StateEstimator(make_state_estimator_config(cfg))
         control_tick = ControlTick(make_control_tick_config(cfg))
@@ -407,6 +449,7 @@ def main() -> int:
             safe_speed=float(cfg["control"]["safe_speed"]),
             lane_deadband=float(cfg["control"]["lane_deadband"]),
             tracking_config=make_tracking_config(cfg),
+            follow_config=make_follow_control_config(cfg),
         )
         source = FrameSource(
             source=cfg["runtime"]["source"],
@@ -459,6 +502,7 @@ def main() -> int:
                 return 1
             traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
+            lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
             lane_offset = lane.detect(frame_packet.image)
             state = state_estimator.update(
                 frame=frame_packet,
@@ -466,6 +510,7 @@ def main() -> int:
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
                 image_width=int(frame_packet.image.shape[1]),
+                lead_car_state=lead_car_state,
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
@@ -494,6 +539,14 @@ def main() -> int:
                     traffic_stable=traffic_state,
                     lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
                     line_valid=lane_offset is not None,
+                    lead_car_present=lead_car_state.present,
+                    lead_car_offset=(
+                        None
+                        if lead_car_state.center_offset is None
+                        else round(float(lead_car_state.center_offset), 6)
+                    ),
+                    lead_car_distance_level=lead_car_state.distance_level,
+                    lead_car_confidence=round(float(lead_car_state.confidence), 6),
                     behavior_mode=motion.mode,
                     motion_command=text,
                     serial_tx=text if tx_status != "skipped" else "",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .state import DetectionSnapshot, FramePacket, PerceptionState, RuntimeHealth, monotonic_ms
 
@@ -40,6 +41,7 @@ class StateEstimator:
         lane_offset: float | None,
         image_width: int | None,
         traffic_confidence: float = 0.0,
+        lead_car_state: Any = None,
     ) -> PerceptionState:
         now_ms = monotonic_ms()
         frame_age_ms = frame.age_ms(now_ms)
@@ -61,6 +63,14 @@ class StateEstimator:
             traffic_light=effective_traffic,
             traffic_confidence=traffic_confidence,
             confidence=traffic_confidence,
+            lead_car_visible=bool(getattr(lead_car_state, "present", False)),
+            lead_car_confidence=float(getattr(lead_car_state, "confidence", 0.0)),
+            lead_car_offset=getattr(lead_car_state, "center_offset", None),
+            lead_car_distance_level=str(getattr(lead_car_state, "distance_level", UNKNOWN)),
+            lead_car_box_height_ratio=float(getattr(lead_car_state, "box_height_ratio", 0.0)),
+            lead_car_box_area_ratio=float(getattr(lead_car_state, "box_area_ratio", 0.0)),
+            lead_car_stable_frames=int(getattr(lead_car_state, "stable_frames", 0)),
+            lead_car_lost_frames=int(getattr(lead_car_state, "lost_frames", 0)),
             frame_ok=health.frame_ok,
             detections_count=detection.count,
             health=health,
