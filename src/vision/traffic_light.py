@@ -29,11 +29,13 @@ class TrafficLightRecognizer:
         self.min_color_ratio = min_color_ratio
         self.history = deque(maxlen=self.stable_frames)
         self.state = UNKNOWN
+        self.last_instant = UNKNOWN
         self.missing_count = 0
 
     def update(self, frame: np.ndarray, detections: Iterable[Detection]) -> str:
         candidate = self._select_candidate(detections)
         if candidate is None:
+            self.last_instant = UNKNOWN
             self.missing_count += 1
             if self.missing_count > self.hold_frames:
                 self.state = UNKNOWN
@@ -42,6 +44,7 @@ class TrafficLightRecognizer:
 
         self.missing_count = 0
         instant = self._classify_roi(frame, candidate.box)
+        self.last_instant = instant
         self.history.append(instant)
         if len(self.history) == self.stable_frames and len(set(self.history)) == 1:
             self.state = self.history[0]

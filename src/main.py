@@ -21,6 +21,7 @@ from src.control.decision import DecisionEngine, VisionState
 from src.control.tracking_controller import TrackingConfig
 from src.utils.config import deep_update, load_yaml_config
 from src.utils.logger import setup_logger
+from src.utils.runtime_log import RuntimeLogRecord, RuntimeRecorder
 from src.vision.frame_source import FrameSource
 from src.vision.lane_detector import LaneDetector
 from src.vision.traffic_light import TrafficLightRecognizer
@@ -36,6 +37,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "max_frames": 0,
         "show": False,
         "save_debug": None,
+        "runtime_log": None,
     },
     "model": {
         "path": None,
@@ -104,6 +106,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-frames", type=int)
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--save-debug")
+    parser.add_argument("--runtime-log")
 
     parser.add_argument("--model")
     parser.add_argument("--labels")
@@ -150,6 +153,8 @@ def build_config(args: argparse.Namespace) -> Dict[str, Any]:
         overrides["runtime"]["show"] = True
     if args.save_debug is not None:
         overrides["runtime"]["save_debug"] = args.save_debug
+    if args.runtime_log is not None:
+        overrides["runtime"]["runtime_log"] = args.runtime_log
 
     if args.model is not None:
         overrides["model"]["path"] = args.model
@@ -341,6 +346,7 @@ def main() -> int:
 
     logger.info("project root: %s", PROJECT_ROOT)
     logger.info("source=%s input=%s comm=%s", cfg["runtime"]["source"], cfg["runtime"]["input"], cfg["serial"]["comm"])
+    recorder = RuntimeRecorder(logger, cfg["runtime"].get("runtime_log"))
 
     comm = make_comm(cfg)
     if args.serial_test:
@@ -391,11 +397,27 @@ def main() -> int:
         while not stop_requested:
             ok, frame = source.read()
             if not ok or frame is None:
+                t0 = time.time()
                 state = VisionState(frame_ok=False)
                 command = decision.decide(state)
                 text = command.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
                 result = send_and_log(comm, logger, text, "frame end/error")
                 logger.info("frame end/error -> TX=%s status=%s RX=%s", text, result.status, result.line)
+                recorder.record(
+                    RuntimeLogRecord(
+                        frame_id=frame_count,
+                        timestamp_ms=int(time.time() * 1000),
+                        source=str(cfg["runtime"]["source"]),
+                        behavior_mode=command.mode,
+                        motion_command=text,
+                        serial_tx=text,
+                        serial_status=result.status,
+                        serial_rx=result.line,
+                        latency_ms=round((time.time() - t0) * 1000.0, 3),
+                        event="frame_end",
+                        reason=command.reason,
+                    )
+                )
                 break
 
             t0 = time.time()
@@ -406,6 +428,7 @@ def main() -> int:
                 send_safe_stop(comm, logger, "inference_exception")
                 return 1
             traffic_state = traffic.update(frame, detections)
+            traffic_raw = getattr(traffic, "last_instant", traffic_state)
             lane_offset = lane.detect(frame)
             state = VisionState(
                 traffic_light=traffic_state,
@@ -434,6 +457,26 @@ def main() -> int:
                 tx_status = "skipped"
 
             elapsed = max(1e-6, time.time() - t0)
+            recorder.record(
+                RuntimeLogRecord(
+                    frame_id=frame_count,
+                    timestamp_ms=int(time.time() * 1000),
+                    source=str(cfg["runtime"]["source"]),
+                    detections_count=len(detections),
+                    traffic_raw=traffic_raw,
+                    traffic_stable=traffic_state,
+                    lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
+                    line_valid=lane_offset is not None,
+                    behavior_mode=motion.mode,
+                    motion_command=text,
+                    serial_tx=text if tx_status != "skipped" else "",
+                    serial_status=tx_status,
+                    serial_rx=rx_text,
+                    latency_ms=round(elapsed * 1000.0, 3),
+                    event="frame",
+                    reason=motion.reason,
+                )
+            )
             logger.info(
                 "frame=%d det=%d traffic=%s lane=%s mode=%s TX=%s status=%s RX=%s fps=%.1f",
                 frame_count,
@@ -475,6 +518,7 @@ def main() -> int:
             source.release()
         if detector is not None:
             detector.close()
+        recorder.close()
         comm.close()
         if cfg["runtime"]["show"]:
             cv2.destroyAllWindows()
