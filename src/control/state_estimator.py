@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .state import DetectionSnapshot, FramePacket, PerceptionState, RuntimeHealth, monotonic_ms
+
+
+RED = "RED"
+YELLOW = "YELLOW"
+GREEN = "GREEN"
+UNKNOWN = "UNKNOWN"
+
+
+@dataclass
+class StateEstimatorConfig:
+    unknown_hold_ms: int = 1000
+    frame_stale_ms: int = 500
+    perception_stale_ms: int = 500
+    line_lost_timeout_ms: int = 1000
+
+
+class StateEstimator:
+    def __init__(self, config: StateEstimatorConfig | None = None):
+        self.config = config or StateEstimatorConfig()
+        self.last_traffic = UNKNOWN
+        self.unknown_since_ms: int | None = None
+        self.line_lost_since_ms: int | None = None
+
+    def reset(self) -> None:
+        self.last_traffic = UNKNOWN
+        self.unknown_since_ms = None
+        self.line_lost_since_ms = None
+
+    def update(
+        self,
+        *,
+        frame: FramePacket,
+        detection: DetectionSnapshot,
+        traffic_light: str,
+        lane_offset: float | None,
+        image_width: int | None,
+        traffic_confidence: float = 0.0,
+    ) -> PerceptionState:
+        now_ms = monotonic_ms()
+        frame_age_ms = frame.age_ms(now_ms)
+        perception_age_ms = detection.age_ms(now_ms)
+        lane_valid = lane_offset is not None
+        line_lost_ms, line_lost_timed_out = self._line_lost_status(lane_valid, now_ms)
+        effective_traffic = self._effective_traffic(traffic_light, now_ms)
+        health = self._health(detection, frame_age_ms, perception_age_ms)
+
+        return PerceptionState(
+            frame_id=frame.frame_id,
+            timestamp_ms=frame.timestamp_ms,
+            frame_age_ms=frame_age_ms,
+            perception_age_ms=perception_age_ms,
+            lane_valid=lane_valid,
+            lane_offset=lane_offset,
+            line_valid=lane_valid,
+            image_width=image_width,
+            traffic_light=effective_traffic,
+            traffic_confidence=traffic_confidence,
+            confidence=traffic_confidence,
+            frame_ok=health.frame_ok,
+            detections_count=detection.count,
+            health=health,
+            line_lost_ms=line_lost_ms,
+            line_lost_timed_out=line_lost_timed_out,
+        )
+
+    def _effective_traffic(self, traffic_light: str, now_ms: int) -> str:
+        traffic = (traffic_light or UNKNOWN).upper()
+        if traffic in {RED, YELLOW, GREEN}:
+            self.last_traffic = traffic
+            self.unknown_since_ms = None
+            return traffic
+
+        if self.unknown_since_ms is None:
+            self.unknown_since_ms = now_ms
+        if self.last_traffic != UNKNOWN and now_ms - self.unknown_since_ms < self.config.unknown_hold_ms:
+            return self.last_traffic
+        return UNKNOWN
+
+    def _line_lost_status(self, lane_valid: bool, now_ms: int) -> tuple[int, bool]:
+        if lane_valid:
+            self.line_lost_since_ms = None
+            return 0, False
+
+        if self.line_lost_since_ms is None:
+            self.line_lost_since_ms = now_ms
+        line_lost_ms = max(0, now_ms - self.line_lost_since_ms)
+        return line_lost_ms, line_lost_ms > self.config.line_lost_timeout_ms
+
+    def _health(self, detection: DetectionSnapshot, frame_age_ms: int, perception_age_ms: int) -> RuntimeHealth:
+        if frame_age_ms > self.config.frame_stale_ms:
+            return RuntimeHealth(stale=True, error_reason="frame_stale")
+        if perception_age_ms > self.config.perception_stale_ms:
+            return RuntimeHealth(stale=True, error_reason="perception_stale")
+        if not detection.ok:
+            return RuntimeHealth(detector_ok=False, error_reason=detection.error or "detector_error")
+        return RuntimeHealth()

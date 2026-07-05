@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import os
 import select
-import termios
 import time
 from dataclasses import dataclass
+
+try:
+    import termios
+except ImportError:  # pragma: no cover - Windows local dry-run support
+    termios = None
 
 
 @dataclass
@@ -34,6 +38,8 @@ class Stm32Serial:
         self._last_send_time = 0.0
 
     def open(self) -> None:
+        if termios is None:
+            raise RuntimeError("termios is unavailable; Stm32Serial must run on Atlas/Linux")
         self.fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attrs = termios.tcgetattr(self.fd)
         baud = self._baud_constant(self.baudrate)
@@ -104,6 +110,8 @@ class Stm32Serial:
 
     @staticmethod
     def _baud_constant(baudrate: int) -> int:
+        if termios is None:
+            raise RuntimeError("termios is unavailable; Stm32Serial must run on Atlas/Linux")
         baud_map = {
             9600: termios.B9600,
             19200: termios.B19200,

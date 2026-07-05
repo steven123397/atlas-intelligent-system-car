@@ -76,6 +76,8 @@ class PerceptionState:
     frame_ok: bool = True
     detections_count: int = 0
     health: RuntimeHealth = field(default_factory=RuntimeHealth)
+    line_lost_ms: int = 0
+    line_lost_timed_out: bool = False
 
     def __post_init__(self) -> None:
         if self.line_valid is None:

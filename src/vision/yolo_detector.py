@@ -25,7 +25,12 @@ class YoloDetector:
         self.input_shape = input_shape
         self.conf_thres = conf_thres
         self.iou_thres = iou_thres
-        self.labels: Dict[int, str] = load_labels(labels_path, class_num)
+        if labels_path and os.path.exists(labels_path):
+            self.labels: Dict[int, str] = load_labels(labels_path, class_num)
+        elif labels_path and not no_detector_ok:
+            raise FileNotFoundError(labels_path)
+        else:
+            self.labels = load_labels(None, class_num)
         self.enabled = False
         self.acl_resource = None
         self.model = None

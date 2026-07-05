@@ -19,6 +19,7 @@ from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
 from src.control.decision import DecisionEngine, VisionState
 from src.control.state import DetectionSnapshot, FramePacket
+from src.control.state_estimator import StateEstimator, StateEstimatorConfig
 from src.control.tracking_controller import TrackingConfig
 from src.utils.config import deep_update, load_yaml_config
 from src.utils.logger import setup_logger
@@ -71,6 +72,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "line_lost_search_speed": 250,
         "line_lost_timeout": 1.0,
         "unknown_timeout": 1.0,
+        "frame_stale_timeout": 0.5,
+        "perception_stale_timeout": 0.5,
         "send_interval": 0.1,
         "red_stop_interval": 0.3,
     },
@@ -225,7 +228,17 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         strafe_speed=int(control["strafe_speed"]),
         line_lost_search_speed=int(control["line_lost_search_speed"]),
         line_lost_timeout=float(control["line_lost_timeout"]),
-        unknown_timeout=float(control["unknown_timeout"]),
+        unknown_timeout=0.0,
+    )
+
+
+def make_state_estimator_config(cfg: Dict[str, Any]) -> StateEstimatorConfig:
+    control = cfg["control"]
+    return StateEstimatorConfig(
+        unknown_hold_ms=int(float(control["unknown_timeout"]) * 1000),
+        frame_stale_ms=int(float(control.get("frame_stale_timeout", 0.5)) * 1000),
+        perception_stale_ms=int(float(control.get("perception_stale_timeout", 0.5)) * 1000),
+        line_lost_timeout_ms=int(float(control["line_lost_timeout"]) * 1000),
     )
 
 
@@ -384,6 +397,7 @@ def main() -> int:
         )
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
         lane = LaneDetector()
+        state_estimator = StateEstimator(make_state_estimator_config(cfg))
         decision = DecisionEngine(
             safe_speed=float(cfg["control"]["safe_speed"]),
             lane_deadband=float(cfg["control"]["lane_deadband"]),
@@ -441,18 +455,12 @@ def main() -> int:
             traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
             lane_offset = lane.detect(frame_packet.image)
-            state = VisionState(
-                frame_id=frame_packet.frame_id,
-                timestamp_ms=frame_packet.timestamp_ms,
-                frame_age_ms=frame_packet.age_ms(),
-                perception_age_ms=detection_snapshot.age_ms(),
+            state = state_estimator.update(
+                frame=frame_packet,
+                detection=detection_snapshot,
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
-                line_valid=lane_offset is not None,
-                lane_valid=lane_offset is not None,
                 image_width=int(frame_packet.image.shape[1]),
-                frame_ok=True,
-                detections_count=detection_snapshot.count,
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))

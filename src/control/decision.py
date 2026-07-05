@@ -26,6 +26,24 @@ class DecisionEngine:
         self.comm_error = has_error
 
     def decide(self, state: PerceptionState) -> MotionCommand:
+        if not state.health.ok:
+            return MotionCommand(
+                mode="ERROR_STOP",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason=state.health.error_reason or "runtime_health",
+                command="S",
+            )
+        if state.line_lost_timed_out:
+            return MotionCommand(
+                mode="LINE_LOST",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason="line_lost_timeout",
+                command="S",
+                error=state.lane_offset or 0.0,
+            )
+
         line_valid = state.line_valid
         if line_valid is None:
             line_valid = state.lane_offset is not None or (
