@@ -62,6 +62,9 @@ Atlas 运行目录：
 - 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
 - 文档体系已整理为 `background/`、`design/`、`plan/`、`status/` 四类。
 - 已新增运行流水线实施计划，作为后续结构化日志、状态层、控制节拍和 Worker 拆分的开发入口。
+- 已完成运行流水线实施计划五个阶段：结构化日志、运行数据结构、独立状态层、控制节拍、可选 Worker/有界队列基础设施。
+- 本地 dry-run 支持 `--runtime-log <path>` 输出 JSONL 运行记录。
+- `--no-detector-ok` 已支持本地缺少 Atlas 模型和 labels 时继续 dry-run。
 
 ## 4. 已验证内容
 
@@ -69,6 +72,15 @@ Atlas 运行目录：
 
 ```text
 python -m compileall -q upper_computer\src
+```
+
+Windows 本地 dry-run 验证：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-local.txt
+.venv\Scripts\python.exe -m compileall -q src
+.venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\smoke.jsonl
 ```
 
 Atlas 源码语法检查：
@@ -99,17 +111,17 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 暂停 | 板子和板上远程仓库暂时不稳定，当前不要 `git pull` 或 `git push`。 |
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
-| `--no-detector-ok` | 语义不完整 | 模型路径存在但 ACL 环境缺失时仍会尝试加载检测器。 |
+| Worker 运行模式 | 基础设施已建，未默认启用 | 当前默认仍是顺序主循环；只有现场确认阻塞或旧帧堆积后再切换。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
 | 计划文档 | 已补充 | `docs/plan/control_implementation_plan.md` 和 `docs/plan/runtime_pipeline_implementation_plan.md` 可直接指导上位机 agent 开工。 |
 
 ## 6. 下一步
 
-1. 按 `docs/plan/runtime_pipeline_implementation_plan.md` 先建立结构化日志和离线回放记录。
-2. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
-3. 增强 `--no-detector-ok`，让 dry-run 在无 ACL 环境下也能跳过检测器。
-4. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色。
-5. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
+1. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色和 JSONL 运行记录。
+2. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
+3. 补充运行脚本，使常用命令默认使用 Ascend 环境和 Miniconda Python。
+4. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
+5. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
 
 后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。
 

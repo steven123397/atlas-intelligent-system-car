@@ -51,6 +51,15 @@ D:\codex_project\Intelligent-System-Car\upper_computer
 
 ## 当前运行方式
 
+Windows 本地开发验证可以使用仓库内虚拟环境：
+
+```powershell
+cd D:\codex_project\Intelligent-System-Car\upper_computer
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-local.txt
+.venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\smoke.jsonl
+```
+
 在 Atlas 上运行本项目时，先加载 Ascend 环境，再使用 Miniconda Python：
 
 ```bash

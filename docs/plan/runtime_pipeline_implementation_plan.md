@@ -1,10 +1,12 @@
 # 上位机运行流水线实施计划
 
-更新时间：2026-07-03
+更新时间：2026-07-05
 
 本文档给直接修改 `src/` 的上位机开发 agent 使用。目标是在不推倒当前 MVP 的前提下，把现有顺序主循环逐步演进为更容易离线回放、调参、摄像头实测和现场闭环的运行流水线。
 
 当前不要求迁移到 ROS 2、MindX DataFlow 或其他复杂框架。第一版继续使用已验证的 Ascend 环境、Miniconda Python 和现有 Python 模块。
+
+2026-07-05 实施结果：本文档中的五个阶段已经在本地 `upper_computer/` 仓库完成。当前仍默认使用顺序主循环；Worker/有界队列基础设施已加入，但未默认启用。
 
 ## 1. 当前基线
 
@@ -45,6 +47,8 @@ Supervisor / main
 第一版可以仍然是单进程顺序执行，但代码边界应先按上述职责整理。只有当摄像头读取、推理、显示保存或串口发送互相拖慢时，再引入线程和有界队列。
 
 ## 3. 阶段一：结构化日志和离线回放
+
+状态：已完成。
 
 目标：先让一次运行可以被复盘，不改变现有控制逻辑。
 
@@ -89,6 +93,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 无真实摄像头时也能产生可用于报告的 dry-run 日志。
 
 ## 4. 阶段二：明确运行数据结构
+
+状态：已完成。
 
 目标：让感知、状态、决策和串口之间传递明确数据，而不是依赖零散变量。
 
@@ -141,6 +147,8 @@ RuntimeHealth:
 
 ## 5. 阶段三：独立状态层
 
+状态：已完成。
+
 目标：把单帧感知结果变成稳定状态，避免模型输出直接驱动串口。
 
 建议新增：
@@ -170,6 +178,8 @@ src/control/state_estimator.py
 - 决策层能根据 `RuntimeHealth` 或状态新鲜度进入 `ERROR_STOP`。
 
 ## 6. 阶段四：控制节拍和串口节流
+
+状态：已完成。
 
 目标：把串口发送频率从逐帧推理速度里解耦出来。
 
@@ -208,6 +218,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 ## 7. 阶段五：再决定是否拆 Worker 和队列
 
+状态：基础设施已完成，默认运行路径仍保持顺序主循环。
+
 只有满足以下任一条件，才进入多线程或有界队列改造：
 
 - 摄像头读取会阻塞推理和控制。
@@ -231,7 +243,7 @@ Command queue           maxsize = 1，只保留最新命令
 
 ## 8. 建议提交顺序
 
-建议分成小提交：
+已完成的小提交：
 
 1. `add runtime replay logging`
 2. `introduce perception state records`
@@ -268,3 +280,25 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 ```
 
 先让这条链路可回放、可解释、可安全停车，再追求更复杂的运行时排布。
+
+## 10. 已落地模块
+
+新增或调整的关键模块：
+
+| 模块 | 用途 |
+| --- | --- |
+| `src/utils/runtime_log.py` | JSON 结构化运行记录，可写入日志和 JSONL 文件。 |
+| `src/control/state.py` | `FramePacket`、`DetectionSnapshot`、`PerceptionState`、`RuntimeHealth`。 |
+| `src/control/state_estimator.py` | 红绿灯 UNKNOWN 保持、线丢失计时、状态新鲜度和健康状态。 |
+| `src/control/control_tick.py` | 命令变化、发送间隔、红灯停车重复发送判断。 |
+| `src/runtime/queues.py` | 只保留最新值的有界队列基础设施。 |
+| `src/runtime/workers.py` | 可停止 Worker 线程和异常状态记录基础设施。 |
+
+本地 Windows 验证环境：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-local.txt
+.venv\Scripts\python.exe -m compileall -q src
+.venv\Scripts\python.exe src\main.py --source none --comm dry-run --max-frames 1 --no-detector-ok --runtime-log tmp\smoke.jsonl
+```
