@@ -1,6 +1,6 @@
 # 上位机源码状态
 
-更新时间：2026-07-05
+更新时间：2026-07-06
 
 本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
 
@@ -25,7 +25,7 @@ STM32 负责底盘、电机和实际运动执行。
 
 ```text
 branch: main
-remote: ssh://atlas-hw/home/HwHiAiUser/repos/intelligent-car.git
+remote: /home/HwHiAiUser/repos/intelligent-car.git
 initial commit: c8e6de0 initial atlas upper computer
 ```
 
@@ -35,6 +35,13 @@ initial commit: c8e6de0 initial atlas upper computer
 Atlas 板子和板上远程仓库暂时不稳定。
 后续上位机源码开发先在 Windows 本地 upper_computer/ 仓库完成。
 只做本地提交，暂时不 git pull、不 git push、不做远程同步。
+```
+
+2026-07-06 更新：
+
+```text
+用户明确要求“远端也同步到最新进度”，本次允许执行远端同步。
+后续如远端稳定性仍未确认，继续在执行 git pull/git push 前先得到用户明确指令。
 ```
 
 Windows 本机克隆目录：
@@ -57,6 +64,7 @@ Atlas 运行目录：
 - 支持 Atlas OM 模型加载和 YOLOv5 后处理。
 - 支持 `traffic_light` 检测框内 HSV 判色。
 - 支持基础循迹原型，输出 `lane_offset`。
+- 支持 `lead_car` 工程链路接入：检测框进入 `FollowCarRecognizer` 后可生成跟车状态，决策层可输出 `FOLLOW` / `FOLLOW_STOP`。
 - 支持 `DryRunComm` 和标准库串口通信。
 - 支持串口测试、单条命令发送、基础运动测试。
 - 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
@@ -66,6 +74,8 @@ Atlas 运行目录：
 - 本地 dry-run 支持 `--runtime-log <path>` 输出 JSONL 运行记录。
 - `--no-detector-ok` 已支持本地缺少 Atlas 模型和 labels 时继续 dry-run。
 - 已补充 `scripts/atlas_run.sh` 和 `scripts/local_dry_run.ps1`，减少手动输入长命令。
+- `scripts/atlas_run.sh` 已修复为可执行脚本权限，可直接作为 Atlas 入口运行。
+- YOLO 后处理已适配当前 `traffic_light.om` 的多输出结构：优先使用 `[1,25200,6]` decoded output，没有 decoded output 时再解 3 个 YOLO head。
 
 ## 4. 已验证内容
 
@@ -101,16 +111,25 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 - `cv2`、`numpy`、`yaml`、`acl` 在上述环境中可导入。
 - `traffic_light.om` 可以加载。
+- 当前 `traffic_light.om` 输入为 `images [1,3,640,640]`，输出包括 `[1,25200,6]` decoded tensor 和 3 个 YOLO head。
+- 空白合成图推理可执行，后处理输出 0 个检测；拆分耗时约为预处理 94-96ms、ACL execute 121-126ms、后处理小于 1ms。
 - `source none` 场景会安全发送 `S` 并退出。
 - `--comm dry-run --serial-test` 能发送 `PING`、`ST`、`S` 并收到 dry-run `OK`。
+- 摄像头已识别为 `1080P USB Camera`，OpenCV 可通过 `camera_id=0` 读取 `480x640x3` 图像；`camera_id=1` 不可用。
+- 摄像头 dry-run 5 帧验证通过，`lane_offset` 有输出，运行日志包含 `traffic_raw`、`traffic_stable`、`lane_offset`、`motion_command`、`serial_tx`。
+- 摄像头对准红灯 dry-run 30 帧验证通过：15 帧有 YOLO detection，`traffic_raw=RED` 15 帧，`traffic_stable=RED` 24 帧，frame 6 起进入稳定红灯，`RED_STOP` 输出 `S`。
+- 上述摄像头和红灯验证均使用 `--comm dry-run`，未连接或控制 STM32。
 
 ## 5. 当前风险
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 摄像头实测 | 未完成 | 尚未确认车载摄像头曝光、视角、帧率和 OpenCV 采集接口。 |
+| 摄像头实测 | 基础通过 | `/dev/video0` 可读，OpenCV 和主程序 camera dry-run 均通过；仍需车载安装角度、曝光和赛道视角验证。 |
+| 红绿灯模型 | 链路通过，精度待加强 | 红灯实测可检测并稳定输出 `S`；但训练素材不足 100 张，检测置信度多在 0.25-0.26 附近，漏检率偏高，需要补数据重训。 |
+| 跟车模型 | 缺失 | 工程链路已接 `lead_car`，但当前部署模型 labels 只有 `traffic_light`，不会输出 `lead_car`。 |
+| STM32 实机串口 | 未连接 | 当前只验证 dry-run；真串口测试需先确认 STM32 上电和串口设备。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
-| Atlas 远程同步 | 暂停 | 板子和板上远程仓库暂时不稳定，当前不要 `git pull` 或 `git push`。 |
+| Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
 | Worker 运行模式 | 基础设施已建，未默认启用 | 当前默认仍是顺序主循环；只有现场确认阻塞或旧帧堆积后再切换。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
@@ -118,11 +137,13 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 ## 6. 下一步
 
-1. 连接摄像头后验证 `FrameSource(camera)`、YOLO 检测、HSV 判色和 JSONL 运行记录。
-2. 用现场图像调 `LaneDetector` 的 ROI、阈值和搜索逻辑。
-3. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
-4. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
+1. 补充红绿灯训练素材并重新训练/转换新版模型，重点提高 `traffic_light` 检测召回率和置信度。
+2. 补充包含 `lead_car` 的跟车/前车检测模型，并更新 labels 与 `config.yaml` 的 `class_num`。
+3. 用真实赛道图像调 `LaneDetector` 的 ROI、阈值、扫描带和线宽估计，确认 `lane_offset` 方向和幅度符合车辆视角。
+4. STM32 上电并确认串口后，先运行 serial-test，再考虑低速闭环测试。
+5. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
+6. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
 
 后续从本机项目设计讨论中形成的上位机实施计划，应写入 `docs/plan/`，再由上位机 agent 按计划修改源码。
 
-远程同步恢复前，所有上位机源码修改只需要在本地 `upper_computer/` 仓库提交。
+远端常规同步恢复前，除用户明确要求外，所有上位机源码修改只需要在本地仓库提交。
