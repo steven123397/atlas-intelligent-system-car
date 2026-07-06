@@ -145,17 +145,27 @@ def decode_yolov5_heads(
     return np.concatenate(decoded, axis=1)
 
 
+def _decoded_prediction(output: np.ndarray, class_num: int) -> np.ndarray | None:
+    pred = output
+    if pred.ndim == 2:
+        pred = pred.reshape(1, pred.shape[0], pred.shape[1])
+    if pred.ndim == 3 and pred.shape[1] == 5 + class_num and pred.shape[2] != 5 + class_num:
+        pred = pred.transpose(0, 2, 1)
+    if pred.ndim == 3 and pred.shape[-1] >= 6:
+        return pred.astype(np.float32)
+    return None
+
+
 def normalize_prediction(outputs: Sequence[np.ndarray], class_num: int, input_shape: Tuple[int, int]) -> np.ndarray:
-    if len(outputs) == 1:
-        pred = outputs[0]
-        if pred.ndim == 2:
-            pred = pred.reshape(1, pred.shape[0], pred.shape[1])
-        if pred.ndim == 3 and pred.shape[1] == 5 + class_num and pred.shape[2] != 5 + class_num:
-            pred = pred.transpose(0, 2, 1)
-        if pred.ndim == 3 and pred.shape[-1] >= 6:
-            return pred.astype(np.float32)
-    if len(outputs) >= 3:
-        decoded = decode_yolov5_heads(outputs[:3], input_shape, class_num)
+    for output in outputs:
+        pred = _decoded_prediction(output, class_num)
+        if pred is not None:
+            return pred
+
+    head_outputs = [output for output in outputs if output.ndim == 5]
+    if len(head_outputs) >= 3:
+        head_outputs = sorted(head_outputs, key=lambda output: output.shape[2], reverse=True)
+        decoded = decode_yolov5_heads(head_outputs[:3], input_shape, class_num)
         if decoded.shape[1] > 0:
             return decoded
     return np.zeros((1, 0, 5 + class_num), dtype=np.float32)
