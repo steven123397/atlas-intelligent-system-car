@@ -24,7 +24,7 @@ FrameSource
 当前关键约束：
 
 - Atlas 上运行前必须加载 Ascend 环境，并使用 `/usr/local/miniconda3/bin/python`。
-- STM32 主协议是 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
+- STM32 主协议是 `MODE/ARM/DISARM/HB`、`F/B/SL/SR/T/V/S` 和 `PING/SPD/ST/HELP/W`。
 - 不要恢复旧 `CMD,v=...`，也不要把 `TURN/STOP/STATUS` 当作新主输出。
 - 串口发送间隔不小于 50 ms，控制频率建议 10 到 20 Hz。
 - 上位机退出、异常、摄像头断开、推理异常或串口异常时必须发送 `S`。
@@ -213,7 +213,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 期望：
 
 - `PING`、`ST`、`S` 正常返回 dry-run OK。
-- 运动测试命令仍是 `F/B/SL/SR/T/S`。
+- 运动测试命令仍以 `MODE TEST` 下的 `F/B/SL/SR/T/S` 为主，`V` 可用于后续连续向量控制验证。
 - 异常退出路径仍发送 `S`。
 
 ## 7. 阶段五：再决定是否拆 Worker 和队列

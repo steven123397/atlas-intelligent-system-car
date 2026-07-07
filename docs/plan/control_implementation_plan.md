@@ -1,6 +1,6 @@
 # Atlas 循迹红绿灯串口控制实现状态与计划
 
-更新时间：2026-07-05
+更新时间：2026-07-07
 
 本文档记录当前串口控制与循迹决策的实现状态，以及后续需要继续优化的方向。
 
@@ -9,11 +9,14 @@
 最新主协议：
 
 ```text
+MODE/MODE SAFE/MODE RC/MODE TEST/MODE AUTO
+ARM/DISARM/HB
 F [speed]
 B [speed]
 SL [speed]
 SR [speed]
 T speed angle
+V vx vy wz
 S
 PING
 SPD
@@ -22,6 +25,18 @@ ST
 HELP
 W fl fr rl rr
 ```
+
+常规 Atlas 运行应按下位机安全流程进入 `RC`：
+
+```text
+PING
+ST
+MODE RC
+ARM
+HB 1
+```
+
+随后持续发送运动命令或 `HB seq`，退出时发送 `S` 和 `DISARM`。`MODE TEST` 只用于串口助手、`--motion-test` 和单条运动命令调试。
 
 历史代码中的旧输出不得作为新主输出。当前映射约束：
 
@@ -51,6 +66,7 @@ W fl fr rl rr
 10. `--runtime-log <path>` JSONL 运行记录。
 11. Windows 本地 dry-run 验证环境，见 `requirements-local.txt`。
 12. `--no-detector-ok` 在本地缺少 Atlas 模型和 labels 时可以继续 dry-run。
+13. 正常运行入口支持 `MODE RC`、`ARM`、初始 `HB` 和退出 `DISARM`；运动测试仍使用 `MODE TEST`。
 
 尚未完成：
 
@@ -128,6 +144,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "F 300"
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "S"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "V 0 0 0"
 /usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
 ```
 
@@ -151,6 +168,7 @@ S
 `--motion-test` 发送：
 
 ```text
+MODE TEST
 F 300
 S
 B 300
@@ -163,6 +181,7 @@ T 300 20
 S
 T 300 -20
 S
+MODE SAFE
 ```
 
 所有发送都要遵守：

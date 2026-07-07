@@ -123,7 +123,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "read_timeout": 0.1,
         "min_send_interval": 0.05,
         "motion_test_delay": 0.3,
-        "motion_mode": "TEST",
+        "motion_mode": "RC",
+        "startup_test": True,
     },
 }
 
@@ -301,7 +302,7 @@ def command_requires_motion_mode(command: str) -> bool:
     if not stripped:
         return False
     head = stripped.split(None, 1)[0].upper()
-    return head in {"F", "B", "SL", "SR", "T", "S"}
+    return head in {"F", "B", "SL", "SR", "T", "S", "V", "W"}
 
 
 def send_safe_stop(comm, logger, reason: str) -> None:
@@ -321,17 +322,51 @@ def send_and_log(comm, logger, command: str, label: str):
     return result
 
 
-def enter_motion_mode(comm, logger) -> bool:
+def enter_test_mode(comm, logger) -> bool:
     result = send_and_log(comm, logger, "MODE TEST", "motion-init")
     return result.ok
 
 
+def run_startup_checks_if_needed(comm, logger, cfg: Dict[str, Any]) -> bool:
+    serial_cfg = cfg["serial"]
+    if not bool(serial_cfg.get("startup_test", True)):
+        return True
+    return run_command_sequence_open(comm, logger, ("PING", "ST"), "startup-check") == 0
+
+
+def enter_rc_mode(comm, logger, cfg: Dict[str, Any]) -> bool:
+    if not run_startup_checks_if_needed(comm, logger, cfg):
+        return False
+    for command in ("MODE RC", "ARM", "HB 1"):
+        result = send_and_log(comm, logger, command, "motion-init")
+        if not result.ok:
+            return False
+    return True
+
+
 def enter_serial_mode_if_needed(comm, logger, cfg: Dict[str, Any]) -> bool:
     serial_cfg = cfg["serial"]
-    motion_mode = str(serial_cfg.get("motion_mode", "")).strip().upper()
-    if motion_mode != "TEST":
+    motion_mode = str(serial_cfg.get("motion_mode", "RC")).strip().upper()
+    if motion_mode in {"", "NONE"}:
         return True
-    return enter_motion_mode(comm, logger)
+    if motion_mode == "RC":
+        return enter_rc_mode(comm, logger, cfg)
+    if motion_mode == "TEST":
+        return enter_test_mode(comm, logger)
+    if motion_mode == "SAFE":
+        result = send_and_log(comm, logger, "MODE SAFE", "motion-init")
+        return result.ok
+    logger.warning("unsupported serial motion_mode=%s", motion_mode)
+    return False
+
+
+def leave_serial_mode_if_needed(comm, logger, cfg: Dict[str, Any]) -> None:
+    serial_cfg = cfg["serial"]
+    motion_mode = str(serial_cfg.get("motion_mode", "RC")).strip().upper()
+    if motion_mode == "RC":
+        send_and_log(comm, logger, "DISARM", "motion-exit")
+    elif motion_mode == "TEST":
+        send_and_log(comm, logger, "MODE SAFE", "motion-exit")
 
 
 def run_command_sequence_open(comm, logger, commands: tuple[str, ...], label: str, delay: float = 0.0) -> int:
@@ -355,10 +390,12 @@ def run_command_sequence(comm, logger, commands: tuple[str, ...], label: str, de
 def run_mode_test_sequence(comm, logger) -> int:
     comm.open()
     try:
-        if not enter_motion_mode(comm, logger):
+        if not enter_test_mode(comm, logger):
             return 1
         return run_command_sequence_open(comm, logger, ("F 300", "S"), "mode-test", delay=0.2)
     finally:
+        send_safe_stop(comm, logger, "mode-test_exit")
+        send_and_log(comm, logger, "MODE SAFE", "mode-test_exit")
         comm.close()
 
 
@@ -369,7 +406,7 @@ def run_serial_test(comm, logger) -> int:
 def run_motion_test(comm, logger, delay: float) -> int:
     comm.open()
     try:
-        if not enter_motion_mode(comm, logger):
+        if not enter_test_mode(comm, logger):
             return 1
         return run_command_sequence_open(
             comm,
@@ -379,6 +416,8 @@ def run_motion_test(comm, logger, delay: float) -> int:
             delay=delay,
         )
     finally:
+        send_safe_stop(comm, logger, "motion-test_exit")
+        send_and_log(comm, logger, "MODE SAFE", "motion-test_exit")
         comm.close()
 
 
@@ -386,12 +425,14 @@ def run_single_send(comm, logger, command: str) -> int:
     comm.open()
     try:
         if command_requires_motion_mode(command):
-            if not enter_motion_mode(comm, logger):
+            if not enter_test_mode(comm, logger):
                 return 1
         result = send_and_log(comm, logger, command, "send")
         return 0 if result.ok else 1
     finally:
         send_safe_stop(comm, logger, "send_exit")
+        if command_requires_motion_mode(command):
+            send_and_log(comm, logger, "MODE SAFE", "send_exit")
         comm.close()
 
 
@@ -422,13 +463,11 @@ def main() -> int:
 
     detector = None
     source = None
+    comm_open = False
 
     max_frames = int(cfg["runtime"]["max_frames"] or 0)
     frame_count = 0
-    comm.open()
     try:
-        if not enter_serial_mode_if_needed(comm, logger, cfg):
-            return 1
         model_cfg = cfg["model"]
         detector = YoloDetector(
             model_path=model_cfg["path"],
@@ -456,6 +495,11 @@ def main() -> int:
             input_path=cfg["runtime"]["input"],
             camera_id=int(cfg["runtime"]["camera_id"]),
         )
+
+        comm.open()
+        comm_open = True
+        if not enter_serial_mode_if_needed(comm, logger, cfg):
+            return 1
 
         while not stop_requested:
             ok, frame = source.read()
@@ -586,20 +630,25 @@ def main() -> int:
                 break
     except KeyboardInterrupt:
         logger.warning("keyboard interrupt, entering safe stop")
-        send_safe_stop(comm, logger, "keyboard_interrupt")
+        if comm_open:
+            send_safe_stop(comm, logger, "keyboard_interrupt")
         return 130
     except Exception:
         logger.exception("runtime exception, entering safe stop")
-        send_safe_stop(comm, logger, "runtime_exception")
+        if comm_open:
+            send_safe_stop(comm, logger, "runtime_exception")
         return 1
     finally:
-        send_safe_stop(comm, logger, "exit")
+        if comm_open:
+            send_safe_stop(comm, logger, "exit")
+            leave_serial_mode_if_needed(comm, logger, cfg)
         if source is not None:
             source.release()
         if detector is not None:
             detector.close()
         recorder.close()
-        comm.close()
+        if comm_open:
+            comm.close()
         if cfg["runtime"]["show"]:
             cv2.destroyAllWindows()
 

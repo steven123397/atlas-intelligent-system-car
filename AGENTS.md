@@ -34,11 +34,12 @@ Do not reintroduce the old `CMD,v=...` protocol.
 Current STM32 primary commands:
 
 ```text
-F/B/SL/SR/T/S
+MODE/ARM/DISARM/HB
+F/B/SL/SR/T/V/S
 PING/SPD/ST/HELP/W
 ```
 
-Use `S` for stop, `T speed angle` for turning while moving, and `ST` for status. Treat `TURN/STOP/STATUS` only as old aliases in historical notes.
+Normal Atlas runtime should enter `MODE RC`, then `ARM`, then keep alive with movement commands or `HB`. Use `MODE TEST` only for manual serial and motion tests. Use `S` for stop, `T speed angle` for turning while moving, `V vx vy wz` for vector motion when needed, and `ST` for status. Treat `TURN/STOP/STATUS` only as old aliases in historical notes.
 
 ## Development Rule
 

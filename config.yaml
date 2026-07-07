@@ -83,5 +83,5 @@ serial:
   read_timeout: 0.1
   min_send_interval: 0.05
   motion_test_delay: 0.3
-  motion_mode: TEST
+  motion_mode: RC
   startup_test: true

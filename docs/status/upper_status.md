@@ -67,7 +67,7 @@ Atlas 运行目录：
 - 支持 `lead_car` 工程链路接入：检测框进入 `FollowCarRecognizer` 后可生成跟车状态，决策层可输出 `FOLLOW` / `FOLLOW_STOP`。
 - 支持 `DryRunComm` 和标准库串口通信。
 - 支持串口测试、单条命令发送、基础运动测试。
-- 主输出命令已切到 `F/B/SL/SR/T/S` 和 `PING/SPD/ST/HELP/W`。
+- 主输出命令已切到 `F/B/SL/SR/T/V/S` 和 `PING/SPD/ST/HELP/W`，并支持下位机 `MODE/ARM/DISARM/HB` 安全流程。
 - 文档体系已整理为 `background/`、`design/`、`plan/`、`status/` 四类。
 - 已新增运行流水线实施计划，作为后续结构化日志、状态层、控制节拍和 Worker 拆分的开发入口。
 - 已完成运行流水线实施计划五个阶段：结构化日志、运行数据结构、独立状态层、控制节拍、可选 Worker/有界队列基础设施。
@@ -115,6 +115,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 空白合成图推理可执行，后处理输出 0 个检测；拆分耗时约为预处理 94-96ms、ACL execute 121-126ms、后处理小于 1ms。
 - `source none` 场景会安全发送 `S` 并退出。
 - `--comm dry-run --serial-test` 能发送 `PING`、`ST`、`S` 并收到 dry-run `OK`。
+- 按 2026-07-07 下位机新协议核对后，正常运行默认启动流程改为 `PING`、`ST`、`MODE RC`、`ARM`、`HB 1`；退出时发送 `S`、`DISARM`。`--motion-test` 和单条运动命令调试继续使用 `MODE TEST`。
 - 摄像头已识别为 `1080P USB Camera`，OpenCV 可通过 `camera_id=0` 读取 `480x640x3` 图像；`camera_id=1` 不可用。
 - 摄像头 dry-run 5 帧验证通过，`lane_offset` 有输出，运行日志包含 `traffic_raw`、`traffic_stable`、`lane_offset`、`motion_command`、`serial_tx`。
 - 摄像头对准红灯 dry-run 30 帧验证通过：15 帧有 YOLO detection，`traffic_raw=RED` 15 帧，`traffic_stable=RED` 24 帧，frame 6 起进入稳定红灯，`RED_STOP` 输出 `S`。
@@ -128,6 +129,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 红绿灯模型 | 链路通过，精度待加强 | 红灯实测可检测并稳定输出 `S`；但训练素材不足 100 张，检测置信度多在 0.25-0.26 附近，漏检率偏高，需要补数据重训。 |
 | 跟车模型 | 缺失 | 工程链路已接 `lead_car`，但当前部署模型 labels 只有 `traffic_light`，不会输出 `lead_car`。 |
 | STM32 实机串口 | 未连接 | 当前只验证 dry-run；真串口测试需先确认 STM32 上电和串口设备。 |
+| STM32 新安全流程 | dry-run 已适配 | 正常运行使用 `MODE RC` + `ARM` + `HB`；实机仍需在 STM32 上电后验证返回格式和 500ms failsafe 行为。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |

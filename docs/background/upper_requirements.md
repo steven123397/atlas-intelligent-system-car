@@ -68,6 +68,7 @@ recommended send rate: 10..20Hz
 | `SL [speed]` | 左平移 | `SL 300` |
 | `SR [speed]` | 右平移 | `SR 300` |
 | `T speed angle` | 行进中转向 | `T 500 -20` |
+| `V vx vy wz` | 向量运动 | `V 400 0 -150` |
 | `S` | 停止 | `S` |
 
 重要调整：
@@ -81,13 +82,31 @@ recommended send rate: 10..20Hz
 | 命令 | 功能 | 期望返回 |
 | --- | --- | --- |
 | `PING` | 通信测试 | `OK PONG` |
+| `MODE` | 查询当前模式 | `OK MODE mode=SAFE armed=0 failsafe=0` |
+| `MODE RC` | 进入遥控模式 | `OK MODE mode=RC armed=0 failsafe=0` |
+| `MODE TEST` | 进入串口测试模式 | `OK MODE mode=TEST armed=1 failsafe=0` |
+| `ARM` | 遥控模式下解锁 | `OK ARM mode=RC timeout=500` |
+| `DISARM` | 上锁并停车 | `OK DISARM mode=RC` |
+| `HB [seq]` | 心跳保活 | `OK HB seq=1 mode=RC armed=1 failsafe=0` |
 | `SPD` | 查询默认速度 | `OK SPD default=500` |
 | `SPD speed` | 设置默认速度 | `OK SPD default=600` |
-| `ST` | 查询状态 | `OK ST default=500 step_limit=1000 ...` |
+| `ST` | 查询状态 | `OK ST ver=1 mode=RC armed=1 failsafe=0 ...` |
 | `HELP` | 查询命令帮助 | 多行命令说明 |
 | `W fl fr rl rr` | 四轮原始速度调试 | 调试返回 |
 
 `W` 只用于轮子方向和轮位调试，不进入正常循迹控制。
+
+常规 Atlas 运行启动流程：
+
+```text
+PING
+ST
+MODE RC
+ARM
+HB 1
+```
+
+正常运行时持续发送运动命令或 `HB seq`，退出、异常或急停时发送 `S` 和 `DISARM`。`MODE TEST` 仅用于串口助手、`--motion-test` 或单条运动命令调试。
 
 ## 4. 速度和转向约定
 
@@ -124,7 +143,7 @@ do not jump from S to F 1000
 
 | 状态 | 条件 | 输出 |
 | --- | --- | --- |
-| `INIT` | 程序启动 | 发送 `PING`，收到 `OK PONG` 后进入循迹 |
+| `INIT` | 程序启动 | 发送 `PING/ST/MODE RC/ARM/HB` 后进入循迹 |
 | `TRACK` | 线有效且无红灯 | 根据横向误差发送 `T`，必要时短时 `SL/SR` |
 | `RED_STOP` | 稳定识别红灯 | 重复发送 `S` |
 | `YELLOW_SLOW` | 稳定识别黄灯 | 降速循迹 |
@@ -265,12 +284,17 @@ os.open + termios + select
 ```text
 PING -> expect OK PONG
 ST   -> expect OK ST ...
-S    -> expect OK ...
+MODE RC -> expect OK MODE mode=RC ...
+ARM -> expect OK ARM ...
+HB 1 -> expect OK HB ...
+S -> expect OK ...
+DISARM -> expect OK DISARM ...
 ```
 
 基础运动测试：
 
 ```text
+MODE TEST
 F 300
 S
 B 300
@@ -283,6 +307,7 @@ T 300 20
 S
 T 300 -20
 S
+MODE SAFE
 ```
 
 ## 10. 项目结构建议
@@ -336,6 +361,7 @@ S
 - serial 能打开 `/dev/ttyAMA0`。
 - `PING` 收到 `OK PONG`。
 - `ST` 收到 `OK ST ...`。
+- 正常运行能进入 `MODE RC` 并 `ARM`，退出时能 `DISARM`。
 - `S` 可以停车。
 - 基础运动测试序列能逐条发送并返回 `OK` 或明确错误。
 - 无响应时程序不崩溃，并进入安全状态。
