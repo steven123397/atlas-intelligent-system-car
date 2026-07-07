@@ -68,6 +68,7 @@ training/datasets/lane_segmentation/
     val/
     test/
   classes.txt
+  mask_grayscale_map.json
   data.yaml
   README.md
 ```
@@ -105,6 +106,12 @@ D:\codex_project\Intelligent-System-Car\upper_computer\.venv\Scripts\python.exe 
 
 ```powershell
 D:\codex_project\Intelligent-System-Car\upper_computer\.venv\Scripts\python.exe scripts\check_lane_segmentation_dataset.py --require-masks
+```
+
+X-AnyLabeling 导出 MASK 标注时使用：
+
+```text
+training/datasets/lane_segmentation/mask_grayscale_map.json
 ```
 
 ## 6. 几何后端目标

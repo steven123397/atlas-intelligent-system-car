@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 import shutil
 import sys
 from dataclasses import dataclass
@@ -150,6 +151,15 @@ def write_text(path: Path, text: str, dry_run: bool) -> None:
 def write_dataset_metadata(dataset_root: Path, dry_run: bool) -> None:
     classes_text = "\n".join(DEFAULT_CLASSES) + "\n"
     write_text(dataset_root / "classes.txt", classes_text, dry_run)
+    grayscale_map = {
+        "type": "grayscale",
+        "colors": {name: idx for idx, name in enumerate(DEFAULT_CLASSES)},
+    }
+    write_text(
+        dataset_root / "mask_grayscale_map.json",
+        json.dumps(grayscale_map, ensure_ascii=False, indent=2) + "\n",
+        dry_run,
+    )
 
     names_yaml = "\n".join(f"  {idx}: {name}" for idx, name in enumerate(DEFAULT_CLASSES))
     data_yaml = (
