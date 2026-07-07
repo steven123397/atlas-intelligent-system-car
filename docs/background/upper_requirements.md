@@ -194,7 +194,7 @@ error = (line_center_x - center_x) / center_x
 推荐使用 PD 控制生成转向命令：
 
 ```text
-angle = clamp(Kp * error + Kd * (error - last_error) / dt, -45, 45)
+angle = clamp(Kp * error + Kd * (error - last_error) / dt, -60, 60)
 speed = base_speed * (1 - slow_ratio * abs(error))
 ```
 
@@ -202,12 +202,12 @@ speed = base_speed * (1 - slow_ratio * abs(error))
 
 ```text
 base_speed = 500
-min_speed = 250
-Kp = 35
-Kd = 5
-slow_ratio = 0.5
+min_speed = 220
+Kp = 100
+Kd = 8
+slow_ratio = 0.65
 speed clamp = 200..800
-angle clamp = -45..45
+angle clamp = -60..60
 ```
 
 发送示例：

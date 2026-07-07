@@ -18,26 +18,26 @@ class TrackingConfig:
     base_speed: int = 500
     yellow_base_speed: int = 300
     unknown_base_speed: int = 250
-    min_speed: int = 250
+    min_speed: int = 220
     speed_min: int = 200
     speed_max: int = 800
-    kp: float = 35.0
-    kd: float = 5.0
-    slow_ratio: float = 0.5
-    angle_limit: int = 45
+    kp: float = 100.0
+    kd: float = 8.0
+    slow_ratio: float = 0.65
+    angle_limit: int = 60
     large_error_threshold: float = 0.25
     strafe_speed: int = 300
     use_strafe_for_large_error: bool = False
     large_error_strafe_delay: float = 0.4
-    line_lost_search_speed: int = 250
-    line_lost_search_angle: int = 18
+    line_lost_search_speed: int = 220
+    line_lost_search_angle: int = 30
     line_lost_timeout: float = 1.0
     unknown_timeout: float = 1.0
-    error_filter_alpha: float = 0.45
-    max_error_step: float = 0.12
-    angle_deadband: int = 2
-    angle_rate_limit: int = 12
-    speed_rate_limit: int = 80
+    error_filter_alpha: float = 0.6
+    max_error_step: float = 0.18
+    angle_deadband: int = 1
+    angle_rate_limit: int = 24
+    speed_rate_limit: int = 120
 
 
 class TrackingController:

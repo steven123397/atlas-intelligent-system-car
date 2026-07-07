@@ -241,11 +241,12 @@ speed = clamp(speed, 200, 800)
 
 ```text
 base_speed = 500
-min_speed = 250
-Kp = 35
-Kd = 5
-slow_ratio = 0.5
+min_speed = 220
+Kp = 100
+Kd = 8
+slow_ratio = 0.65
 large_error_threshold = 0.25
+angle_limit = 60
 ```
 
 主输出：
