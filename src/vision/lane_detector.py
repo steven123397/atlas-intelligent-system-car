@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 import cv2
@@ -42,23 +42,117 @@ class LineComponent:
     width: int
 
 
+@dataclass(frozen=True)
+class BandDebug:
+    y: int
+    top: int
+    bottom: int
+    center_x: float | None
+    weight: float
+    components: tuple[LineComponent, ...]
+
+
+@dataclass
+class LaneDebugSnapshot:
+    image_shape: tuple[int, int]
+    roi_y0: int
+    roi_y1: int
+    road_mask: np.ndarray | None = None
+    line_mask: np.ndarray | None = None
+    bands: list[BandDebug] = field(default_factory=list)
+    raw_center_x: float | None = None
+    center_x: float | None = None
+    offset: float | None = None
+    line_pixels: int = 0
+    valid: bool = False
+    reason: str = ""
+
+
 class LaneDetector:
     def __init__(self, min_pixels: int = 80, config: LaneDetectorConfig | None = None):
         self.min_pixels = min_pixels
         self.config = config or LaneDetectorConfig()
         self.last_center_x: float | None = None
+        self.last_debug: LaneDebugSnapshot | None = None
 
     def detect(self, frame: np.ndarray) -> Optional[float]:
         h, w = frame.shape[:2]
         center_x = self._estimate_center_x(frame)
         if center_x is None:
             return None
+        raw_center_x = center_x
         center_x = self._stabilize_center(center_x, w)
         offset = (center_x - (w / 2.0)) / (w / 2.0)
-        return float(np.clip(offset, -1.0, 1.0))
+        offset = float(np.clip(offset, -1.0, 1.0))
+        if self.last_debug is not None:
+            self.last_debug.raw_center_x = raw_center_x
+            self.last_debug.center_x = center_x
+            self.last_debug.offset = offset
+            self.last_debug.valid = True
+            self.last_debug.reason = "ok"
+        return offset
 
     def reset(self) -> None:
         self.last_center_x = None
+        self.last_debug = None
+
+    def draw_debug(self, frame: np.ndarray) -> np.ndarray:
+        out = frame.copy()
+        h, w = frame.shape[:2]
+        debug = self.last_debug
+        cv2.line(out, (w // 2, 0), (w // 2, h - 1), (0, 0, 255), 2)
+        if debug is None:
+            self._put_label(out, "lane_debug: no snapshot", (12, 28), (0, 0, 255))
+            return out
+
+        cv2.rectangle(out, (0, debug.roi_y0), (w - 1, max(debug.roi_y0, debug.roi_y1 - 1)), (255, 128, 0), 1)
+        for band in debug.bands:
+            y = debug.roi_y0 + band.y
+            cv2.line(out, (0, y), (w - 1, y), (80, 80, 80), 1)
+            for component in band.components:
+                x = int(round(component.center))
+                half = max(2, component.width // 2)
+                cv2.line(out, (max(0, x - half), y), (min(w - 1, x + half), y), (255, 0, 255), 2)
+                cv2.circle(out, (x, y), 3, (255, 0, 255), -1)
+            if band.center_x is not None:
+                cv2.circle(out, (int(round(band.center_x)), y), 4, (0, 255, 255), -1)
+
+        if debug.raw_center_x is not None:
+            x = int(round(debug.raw_center_x))
+            cv2.line(out, (x, debug.roi_y0), (x, debug.roi_y1 - 1), (0, 255, 255), 2)
+        if debug.center_x is not None:
+            x = int(round(debug.center_x))
+            cv2.line(out, (x, 0), (x, h - 1), (0, 255, 0), 2)
+
+        offset_text = "None" if debug.offset is None else f"{debug.offset:.3f}"
+        text = f"lane_offset={offset_text} valid={int(debug.valid)} votes={len([b for b in debug.bands if b.center_x is not None])} pixels={debug.line_pixels} {debug.reason}"
+        self._put_label(out, text, (12, 28), (0, 255, 0) if debug.valid else (0, 0, 255))
+        return out
+
+    def draw_masks_debug(self, frame: np.ndarray) -> np.ndarray:
+        debug = self.last_debug
+        if debug is None or debug.road_mask is None or debug.line_mask is None:
+            out = np.zeros((120, frame.shape[1], 3), dtype=np.uint8)
+            self._put_label(out, "lane_debug: no masks", (12, 32), (0, 0, 255))
+            return out
+
+        roi = frame[debug.roi_y0 : debug.roi_y1, :].copy()
+        road = cv2.cvtColor(debug.road_mask, cv2.COLOR_GRAY2BGR)
+        line = cv2.cvtColor(debug.line_mask, cv2.COLOR_GRAY2BGR)
+        for band in debug.bands:
+            cv2.line(line, (0, band.y), (line.shape[1] - 1, band.y), (80, 80, 80), 1)
+            for component in band.components:
+                x = int(round(component.center))
+                half = max(2, component.width // 2)
+                cv2.line(line, (max(0, x - half), band.y), (min(line.shape[1] - 1, x + half), band.y), (255, 0, 255), 2)
+                cv2.circle(line, (x, band.y), 3, (255, 0, 255), -1)
+            if band.center_x is not None:
+                cv2.circle(line, (int(round(band.center_x)), band.y), 4, (0, 255, 255), -1)
+
+        self._put_label(roi, "roi", (10, 24), (0, 255, 0))
+        self._put_label(road, "road_mask", (10, 24), (0, 255, 0))
+        self._put_label(line, "line_mask bands/votes", (10, 24), (0, 255, 0))
+        return cv2.hconcat([roi, road, line])
 
     def _stabilize_center(self, center_x: float, image_width: int) -> float:
         if self.last_center_x is None:
@@ -81,13 +175,22 @@ class LaneDetector:
         cfg = self.config
         y0 = int(h * cfg.roi_top_ratio)
         y1 = int(h * cfg.roi_bottom_ratio)
+        self.last_debug = LaneDebugSnapshot(image_shape=(h, w), roi_y0=y0, roi_y1=y1)
         if y1 <= y0:
+            self.last_debug.reason = "invalid_roi"
             return None
 
         roi = frame[y0:y1, :]
         road_mask = self._road_mask(roi)
         line_mask = self._line_mask(roi, road_mask)
-        if int(np.count_nonzero(line_mask)) < self.min_pixels:
+        line_pixels = int(np.count_nonzero(line_mask))
+        if self.last_debug is not None:
+            self.last_debug.road_mask = road_mask.copy()
+            self.last_debug.line_mask = line_mask.copy()
+            self.last_debug.line_pixels = line_pixels
+        if line_pixels < self.min_pixels:
+            if self.last_debug is not None:
+                self.last_debug.reason = "too_few_line_pixels"
             return None
 
         lane_width = w * cfg.lane_width_ratio
@@ -103,16 +206,49 @@ class LaneDetector:
             band = line_mask[band_top:band_bottom, :]
             components = self._line_components(band, w)
             center = self._center_from_components(components, w, lane_width)
+            center_x = center[0] if center is not None else None
+            weight = 0.0
             if center is None:
+                if self.last_debug is not None:
+                    self.last_debug.bands.append(
+                        BandDebug(
+                            y=band_y,
+                            top=band_top,
+                            bottom=band_bottom,
+                            center_x=None,
+                            weight=0.0,
+                            components=tuple(components),
+                        )
+                    )
                 continue
             y_weight = 1.0 + 1.5 * (band_y / max(1, line_mask.shape[0] - 1))
             confidence = center[1] if center[1] is not None else 0.5
-            center_votes.append((center[0], y_weight * max(0.25, confidence)))
+            weight = y_weight * max(0.25, confidence)
+            center_votes.append((center_x, weight))
+            if self.last_debug is not None:
+                self.last_debug.bands.append(
+                    BandDebug(
+                        y=band_y,
+                        top=band_top,
+                        bottom=band_bottom,
+                        center_x=center_x,
+                        weight=weight,
+                        components=tuple(components),
+                    )
+                )
 
         if len(center_votes) < cfg.min_valid_bands:
+            if self.last_debug is not None:
+                self.last_debug.reason = "too_few_valid_bands"
             return None
 
         return self._weighted_median(center_votes)
+
+    @staticmethod
+    def _put_label(image: np.ndarray, text: str, origin: tuple[int, int], color: tuple[int, int, int]) -> None:
+        x, y = origin
+        cv2.putText(image, text, (x + 1, y + 1), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(image, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2, cv2.LINE_AA)
 
     def _road_mask(self, roi: np.ndarray) -> np.ndarray:
         cfg = self.config

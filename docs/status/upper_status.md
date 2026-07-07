@@ -133,6 +133,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-08 按最新下位机向量控制说明，上位机正常循迹和跟车主输出从 `T speed angle` 切换为 `V vx 0 wz`：`angle_error` 先由 `lane_offset` 的 PD 结果得到，再按 `wz=angle_error*8` 限制到 `-400..400`；当前保守分段速度为 `340/300/240/170`，死区 `3` 度，丢线短时低速保持受限上一转向、持续丢线 `S`。`DryRunComm` 已同步新的 `V` 四轮分配公式，主循环增加 `control_repeat_interval=0.05s` 的控制命令重发线程。
 - 2026-07-08 150 帧实车长跑中车辆一度脱离黑色赛道、驶向大理石地面；日志显示 `lane_valid=149/150`，但 `wz` 大跳变较多，说明视觉侧仍可能把地面边界/杂物误判为赛道线，控制侧也会跟随瞬时左右翻转。已追加保守保护：`LaneDetector` 需要 ROI 底部存在足够黑色赛道支撑，扫描带有效数提高到 3；`TrackingController` 对弯道中的反向误差要求连续 3 帧确认，弯道增强从 24 度渐进到 60 度，弯道保持 0.6s 且限速 260，默认速度降为 `340/300/240/170`，`wz_rate_limit` 降到 240，短时丢线保持上一转向但限制到 `+-160`。运行日志新增 `motion_error`、`motion_angle`、`motion_wz`，用于区分视觉误判和控制映射问题。
 - 2026-07-08 当前右弯入口静态摄像头 dry-run 30 帧验证：`lane_offset` 稳定约 `+0.126`，控制输出稳定 `V 170 0 256`，未出现左右抖动；叠加图中估计车道中心位于画面中心右侧，符合当前右弯入口视角。该结果说明当前单帧识别合理，但长跑仍需观察动态帧中的中心跳变和出赛道后的 fail-safe 行为。
+- 2026-07-08 为复盘右弯中误输出左转的问题，`--save-debug` 已扩展为逐帧循迹 debug 保存：每帧写出 `raw_*.jpg` 原图、`frame_*.jpg` YOLO 叠加图、`lane_*.jpg` 循迹中心/扫描带/候选线叠加图、`lane_masks_*.jpg` ROI + road mask + line mask 组合图。后续实车测试应同时保存 `--runtime-log tmp/<name>.jsonl` 和 `--save-debug tmp/<name>_debug`，否则只能看数值曲线，无法确认错误线段来源。
 
 ## 5. 当前风险
 

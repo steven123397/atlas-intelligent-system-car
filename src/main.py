@@ -879,7 +879,14 @@ def main() -> int:
                 debug_frame = draw_detections(frame_packet.image, detection_snapshot.detections)
             if cfg["runtime"]["save_debug"]:
                 os.makedirs(cfg["runtime"]["save_debug"], exist_ok=True)
-                cv2.imwrite(os.path.join(cfg["runtime"]["save_debug"], f"frame_{frame_count:06d}.jpg"), debug_frame)
+                debug_dir = cfg["runtime"]["save_debug"]
+                cv2.imwrite(os.path.join(debug_dir, f"raw_{frame_count:06d}.jpg"), frame_packet.image)
+                cv2.imwrite(os.path.join(debug_dir, f"frame_{frame_count:06d}.jpg"), debug_frame)
+                cv2.imwrite(os.path.join(debug_dir, f"lane_{frame_count:06d}.jpg"), lane.draw_debug(frame_packet.image))
+                cv2.imwrite(
+                    os.path.join(debug_dir, f"lane_masks_{frame_count:06d}.jpg"),
+                    lane.draw_masks_debug(frame_packet.image),
+                )
             if cfg["runtime"]["show"]:
                 cv2.imshow("intelligent-car", debug_frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
