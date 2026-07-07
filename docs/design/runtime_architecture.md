@@ -74,17 +74,17 @@ stable RED               -> S
 GREEN + lane center      -> V vx 0 wz
 YELLOW                   -> 降速 V vx 0 wz
 UNKNOWN                  -> 短时保持上一状态，超时后低速/保守
-large lane error         -> V 180 0 limited_wz
-line lost                -> 短时低速直行，超时 S
+large lane error         -> V 170 0 limited_wz
+line lost                -> 短时低速保持受限上一转向，超时 S
 ```
 
 示例验证结果：
 
 ```text
 RED          -> S
-GREEN center -> V 380 0 0
-GREEN right  -> V 180 0 320
-line lost    -> V 180 0 0
+GREEN center -> V 340 0 0
+GREEN right  -> V 170 0 320
+line lost    -> V 180 0 capped_last_wz
 frame error  -> S
 ```
 

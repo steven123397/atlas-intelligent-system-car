@@ -35,28 +35,33 @@ control:
   angle_limit: 60
   large_error_threshold: 0.25
   curve_error_threshold: 0.10
-  curve_min_angle: 40
-  curve_speed: 210
+  curve_min_angle: 24
+  curve_boost_full_error: 0.22
+  curve_hold_time: 0.6
+  curve_hold_speed: 260
   vector_kp: 8.0
   wz_limit: 400
-  vx_straight: 380
-  vx_small_turn: 330
-  vx_medium_turn: 260
-  vx_large_turn: 180
+  vx_straight: 340
+  vx_small_turn: 300
+  vx_medium_turn: 240
+  vx_large_turn: 170
   vx_small_angle: 5
   vx_medium_angle: 15
   vx_large_angle: 30
+  opposite_error_threshold: 0.08
+  opposite_error_confirm_frames: 3
   strafe_speed: 300
   line_lost_search_speed: 180
   line_lost_search_angle: 30
+  line_lost_wz_limit: 160
   line_lost_timeout: 0.2
   unknown_timeout: 1.0
   error_filter_alpha: 0.6
   max_error_step: 0.18
   angle_deadband: 3
   angle_rate_limit: 40
-  wz_rate_limit: 800
-  speed_rate_limit: 120
+  wz_rate_limit: 240
+  speed_rate_limit: 80
   send_interval: 0.05
   red_stop_interval: 0.3
   lane_keepalive_interval: 0.05

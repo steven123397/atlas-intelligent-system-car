@@ -241,17 +241,21 @@ vy = 0
 默认参数：
 
 ```text
-vx_straight = 380
-vx_small_turn = 330
-vx_medium_turn = 260
-vx_large_turn = 180
+vx_straight = 340
+vx_small_turn = 300
+vx_medium_turn = 240
+vx_large_turn = 170
 Kp = 100
 Kd = 8
 large_error_threshold = 0.25
 curve_error_threshold = 0.10
-curve_min_angle = 40
+curve_min_angle = 24
+curve_boost_full_error = 0.22
+curve_hold_time = 0.6
+curve_hold_speed = 260
 angle_limit = 60
 wz_limit = 400
+wz_rate_limit = 240
 ```
 
 主输出：
@@ -264,17 +268,17 @@ V <vx> 0 <wz>
 
 ```text
 abs(error) <= 0.25 -> V <vx_by_angle> 0 <wz>
-abs(error) >  0.25 -> V 180 0 <limited_wz>
+abs(error) >  0.25 -> V 170 0 <limited_wz>
 ```
 
-现场弯道实测发现 `lane_offset` 在 `0.10..0.20` 时已经需要明显转向，单纯 PD 输出十几度不足以入弯。因此正常循迹会在 `abs(error) >= curve_error_threshold` 时把 `angle_error` 提升到至少 `curve_min_angle`，再映射到 `wz`。
+现场弯道实测发现 `lane_offset` 在 `0.10..0.20` 时已经需要明显转向，单纯 PD 输出十几度不足以入弯；但固定 40 度又会让中等误差过猛，且误判地面边缘时风险较高。因此正常循迹会在 `abs(error) >= curve_error_threshold` 时从 `curve_min_angle` 开始渐进增强，到 `curve_boost_full_error` 时接近 `angle_limit`，再映射到 `wz`。进入弯道后保持短时间限速，反向误差需要连续确认，避免单帧左右翻转直接把车带出赛道。
 
 如现场确认麦轮横移更适合赛道修正，可通过 `use_strafe_for_large_error=true` 打开持续大偏差后的 `SL/SR` 辅助；默认保持关闭。
 
 当前 `LaneDetector` 已从单纯亮度二值化升级为：
 
 ```text
-黑色赛道地毯支撑区
+黑色赛道地毯支撑区，且 ROI 底部必须有足够黑色赛道
   -> 地毯附近白色边沿线提取
   -> 扫描带候选线段过滤
   -> 双线/单线中心估计
@@ -372,7 +376,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 闭环验收：
 
-- 线在中间时输出 `V 380 0 0` 或接近值。
+- 线在中间时输出 `V 340 0 0` 或接近值。
 - 线偏右时输出正 `wz` 的 `V vx 0 wz`。
 - 线偏左时输出负 `wz` 的 `V vx 0 wz`。
 - 红灯稳定时输出 `S`。

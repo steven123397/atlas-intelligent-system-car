@@ -212,33 +212,40 @@ wz clamp = -400..400
 vx clamp = 150..450
 dead zone = 3 deg
 curve_error_threshold = 0.10
-curve_min_angle = 40
+curve_min_angle = 24
+curve_boost_full_error = 0.22
+curve_hold_time = 0.6
+curve_hold_speed = 260
 angle clamp = -60..60
+wz rate limit = 240
 ```
 
-弯道入口可以使用转向增强：
+弯道入口使用渐进转向增强：
 
 ```text
 if abs(error) >= curve_error_threshold:
-    angle_error = sign(error) * max(abs(angle_error), curve_min_angle)
+    boosted = curve_min_angle..angle_limit by abs(error)
+    angle_error = sign(error) * max(abs(angle_error), boosted)
 ```
+
+进入弯道后短时间保持保守速度，并要求反向较大误差连续确认，避免单帧误检导致左右猛跳。
 
 `vx` 按 `abs(angle_error)` 分段：
 
 ```text
-abs(angle_error) <= 5      -> vx = 380
-5  < abs(angle_error) <=15 -> vx = 330
-15 < abs(angle_error) <=30 -> vx = 260
-abs(angle_error) > 30      -> vx = 180
+abs(angle_error) <= 5      -> vx = 340
+5  < abs(angle_error) <=15 -> vx = 300
+15 < abs(angle_error) <=30 -> vx = 240
+abs(angle_error) > 30      -> vx = 170
 ```
 
 发送示例：
 
 ```text
-V 380 0 0
-V 330 0 80
-V 260 0 240
-V 180 0 -320
+V 340 0 0
+V 300 0 80
+V 240 0 240
+V 170 0 -320
 ```
 
 ### 7.2 暂不使用横移

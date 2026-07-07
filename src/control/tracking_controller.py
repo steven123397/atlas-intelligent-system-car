@@ -27,30 +27,35 @@ class TrackingConfig:
     angle_limit: int = 60
     large_error_threshold: float = 0.25
     curve_error_threshold: float = 0.10
-    curve_min_angle: int = 40
-    curve_speed: int = 210
+    curve_min_angle: int = 24
+    curve_boost_full_error: float = 0.22
+    curve_hold_time: float = 0.6
+    curve_hold_speed: int = 260
     vector_kp: float = 8.0
     wz_limit: int = 400
-    vx_straight: int = 380
-    vx_small_turn: int = 330
-    vx_medium_turn: int = 260
-    vx_large_turn: int = 180
+    vx_straight: int = 340
+    vx_small_turn: int = 300
+    vx_medium_turn: int = 240
+    vx_large_turn: int = 170
     vx_small_angle: int = 5
     vx_medium_angle: int = 15
     vx_large_angle: int = 30
+    opposite_error_threshold: float = 0.08
+    opposite_error_confirm_frames: int = 3
     strafe_speed: int = 300
     use_strafe_for_large_error: bool = False
     large_error_strafe_delay: float = 0.4
     line_lost_search_speed: int = 180
     line_lost_search_angle: int = 30
+    line_lost_wz_limit: int = 160
     line_lost_timeout: float = 0.2
     unknown_timeout: float = 1.0
     error_filter_alpha: float = 0.6
     max_error_step: float = 0.18
     angle_deadband: int = 3
     angle_rate_limit: int = 40
-    wz_rate_limit: int = 800
-    speed_rate_limit: int = 120
+    wz_rate_limit: int = 240
+    speed_rate_limit: int = 80
 
 
 class TrackingController:
@@ -64,6 +69,9 @@ class TrackingController:
         self.filtered_error: float | None = None
         self.last_speed: int | None = None
         self.last_wz: int | None = None
+        self.curve_hold_until = 0.0
+        self.curve_direction = 0
+        self.opposite_error_count = 0
         self.last_traffic = UNKNOWN
 
     def reset(self) -> None:
@@ -75,6 +83,9 @@ class TrackingController:
         self.filtered_error = None
         self.last_speed = None
         self.last_wz = None
+        self.curve_hold_until = 0.0
+        self.curve_direction = 0
+        self.opposite_error_count = 0
         self.last_traffic = UNKNOWN
 
     def update(
@@ -104,6 +115,7 @@ class TrackingController:
         if raw_error is None:
             return self._line_lost_command(traffic, now)
 
+        raw_error = self._reject_transient_opposite_error(raw_error, now)
         error = self._smooth_error(raw_error)
         self.line_lost_since = None
         base_speed = self._base_speed_for_traffic(traffic)
@@ -133,6 +145,28 @@ class TrackingController:
         alpha = float(clamp(cfg.error_filter_alpha, 0.0, 1.0))
         self.filtered_error = alpha * raw_error + (1.0 - alpha) * self.filtered_error
         return float(clamp(self.filtered_error, -1.0, 1.0))
+
+    def _reject_transient_opposite_error(self, raw_error: float, now: float) -> float:
+        cfg = self.config
+        if self.filtered_error is None:
+            self.opposite_error_count = 0
+            return raw_error
+
+        if now > self.curve_hold_until and abs(self.filtered_error) < cfg.curve_error_threshold:
+            self.opposite_error_count = 0
+            return raw_error
+
+        threshold = max(0.0, cfg.opposite_error_threshold)
+        opposite = raw_error * self.filtered_error < 0 and abs(raw_error) >= threshold
+        if not opposite:
+            self.opposite_error_count = 0
+            return raw_error
+
+        self.opposite_error_count += 1
+        if self.opposite_error_count < max(1, cfg.opposite_error_confirm_frames):
+            return self.filtered_error
+        self.opposite_error_count = 0
+        return raw_error
 
     def _large_error_command(
         self,
@@ -185,10 +219,16 @@ class TrackingController:
             angle_error = cfg.angle_limit if error > 0 else -cfg.angle_limit
         elif abs(error) >= cfg.curve_error_threshold:
             turn_sign = 1 if error > 0 else -1
-            angle_error = turn_sign * max(abs(angle_error), cfg.curve_min_angle)
+            boosted = self._curve_boost_angle(abs(error))
+            angle_error = turn_sign * max(abs(angle_error), boosted)
 
         angle_error = int(round(clamp(angle_error, -cfg.angle_limit, cfg.angle_limit)))
         speed, wz = self._vector_from_angle_error(angle_error)
+        if abs(error) >= cfg.curve_error_threshold or abs(angle_error) >= cfg.vx_medium_angle:
+            self.curve_hold_until = max(self.curve_hold_until, now + cfg.curve_hold_time)
+            self.curve_direction = 1 if angle_error > 0 else -1 if angle_error < 0 else self.curve_direction
+        if now <= self.curve_hold_until:
+            speed = min(speed, cfg.curve_hold_speed)
         speed, wz = self._shape_output(speed, wz)
         mode = self._mode_for_traffic(traffic)
         return MotionCommand(
@@ -240,7 +280,9 @@ class TrackingController:
             return self._stop(traffic, "line_lost_timeout", "LINE_LOST")
 
         reason = "line_lost_coast"
-        speed, wz = self._shape_output(self.config.line_lost_search_speed, 0)
+        last_wz = self.last_wz or 0
+        wz_target = int(clamp(last_wz, -self.config.line_lost_wz_limit, self.config.line_lost_wz_limit))
+        speed, wz = self._shape_output(self.config.line_lost_search_speed, wz_target)
         return MotionCommand(
             mode="line_lost",
             speed=speed,
@@ -274,6 +316,14 @@ class TrackingController:
             angle = int(clamp(angle, self.last_wz - cfg.wz_rate_limit, self.last_wz + cfg.wz_rate_limit))
         self._remember_output(speed, angle)
         return speed, angle
+
+    def _curve_boost_angle(self, abs_error: float) -> float:
+        cfg = self.config
+        if cfg.curve_boost_full_error <= cfg.curve_error_threshold:
+            return float(cfg.curve_min_angle)
+        ratio = (abs_error - cfg.curve_error_threshold) / (cfg.curve_boost_full_error - cfg.curve_error_threshold)
+        ratio = clamp(ratio, 0.0, 1.0)
+        return cfg.curve_min_angle + (cfg.angle_limit - cfg.curve_min_angle) * ratio
 
     def _vector_from_angle_error(self, angle_error: int) -> tuple[int, int]:
         cfg = self.config

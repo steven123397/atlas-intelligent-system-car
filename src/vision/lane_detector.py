@@ -16,7 +16,7 @@ class LaneDetectorConfig:
     min_component_width: int = 8
     max_component_width_ratio: float = 0.22
     min_component_pixels: int = 35
-    min_valid_bands: int = 2
+    min_valid_bands: int = 3
     lane_width_ratio: float = 0.58
     lane_width_min_ratio: float = 0.40
     lane_width_max_ratio: float = 0.9
@@ -24,6 +24,7 @@ class LaneDetectorConfig:
     road_v_max: int = 145
     road_s_max: int = 100
     road_bottom_touch_ratio: float = 0.12
+    road_bottom_min_ratio: float = 0.05
     road_min_area_ratio: float = 0.01
     road_close_size: int = 45
     road_dilate_size: int = 25
@@ -121,11 +122,16 @@ class LaneDetector:
         dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, kernel)
         dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, kernel)
 
+        roi_h = roi.shape[0]
+        bottom_start = int(roi_h * (1.0 - cfg.road_bottom_touch_ratio))
+        bottom = dark[bottom_start:, :]
+        if bottom.size and np.count_nonzero(bottom) < bottom.size * cfg.road_bottom_min_ratio:
+            return np.zeros_like(dark)
+
         labels_count, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
         if labels_count <= 1:
             return dark
 
-        roi_h = roi.shape[0]
         min_touch_y = int(roi_h * (1.0 - cfg.road_bottom_touch_ratio))
         min_area = int(roi.shape[0] * roi.shape[1] * cfg.road_min_area_ratio)
         road = np.zeros_like(dark)
