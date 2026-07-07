@@ -63,7 +63,7 @@ Atlas 运行目录：
 - 支持 `image`、`video`、`camera`、`none` 输入源。
 - 支持 Atlas OM 模型加载和 YOLOv5 后处理。
 - 支持 `traffic_light` 检测框内 HSV 判色。
-- 支持基础循迹原型，输出 `lane_offset`。
+- 支持基于黑色赛道地毯支撑区的循迹检测，输出 `lane_offset`。
 - 支持 `lead_car` 工程链路接入：检测框进入 `FollowCarRecognizer` 后可生成跟车状态，决策层可输出 `FOLLOW` / `FOLLOW_STOP`。
 - 支持 `DryRunComm` 和标准库串口通信。
 - 支持串口测试、单条命令发送、基础运动测试。
@@ -125,6 +125,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 已在串口进入 `MODE RC`/`ARM` 前增加检测器预热，避免首次 OM 推理冷启动超过下位机 500ms failsafe 窗口。
 - 2026-07-07 循迹上车试跑：赛道对准后 dry-run 30 帧稳定输出 `T 250 0`，`lane_offset` 约 `-0.006`，无红灯误判。首次真串口试跑因 500ms failsafe 在第一条 `T` 被拦截，随后增加独立 `HB` 心跳线程和串口发送锁；修复后真串口 10 帧短跑通过，输出 `T 250 -1/-2`，最后 `S` + `DISARM` 正常。
 - 2026-07-07 本机按最新下位机文档复核：`compileall`、`local_dry_run.ps1 -Mode smoke`、dry-run `serial-test`、dry-run `motion-test`、单条 `--send "V 0 0 0"` 均已通过；`motion-test` 现在包含 `V` 向量运动测试和 `DISARM/MODE SAFE` 收尾。
+- 2026-07-07 循迹算法升级：`LaneDetector` 先分割黑色赛道地毯支撑区，再只在地毯附近提取白色边沿线；加入候选线宽/边缘碎片过滤、双线间距约束和连续帧中心平滑，降低大理石地面、墙面、衣物/鞋手等杂物对 `lane_offset` 的影响。使用 `training/captures/20260707_capture/photos/` 下 117 张实采图回归，117 张均输出有效 `lane_offset`，连续帧范围约 `[-0.222, +0.128]`；用户给出的 `_0096.jpg` 主程序 image dry-run 输出 `lane_offset=-0.010864`、`T 250 0`。
 
 ## 5. 当前风险
 
@@ -138,7 +139,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | RC 心跳保活 | 已补强 | 正常运行启动独立 `HB` 心跳线程，默认每 200ms 保活，避免视觉推理间隔触发 500ms failsafe。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
-| 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |
+| 循迹算法 | 已升级，待现场复测 | 已针对黑色地毯、白色边沿线、灰白大理石地面和局部杂物做过滤与连续性保护；仍需在真实车速、相机角度和障碍物遮挡下复测参数。 |
 | Worker 运行模式 | 基础设施已建，未默认启用 | 当前默认仍是顺序主循环；只有现场确认阻塞或旧帧堆积后再切换。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
 | 计划文档 | 已补充 | `docs/plan/control_implementation_plan.md` 和 `docs/plan/runtime_pipeline_implementation_plan.md` 可直接指导上位机 agent 开工。 |
@@ -147,7 +148,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 1. 补充红绿灯训练素材并重新训练/转换新版模型，重点提高 `traffic_light` 检测召回率和置信度。
 2. 补充包含 `lead_car` 的跟车/前车检测模型，并更新 labels 与 `config.yaml` 的 `class_num`。
-3. 用真实赛道图像调 `LaneDetector` 的 ROI、阈值、扫描带和线宽估计，确认 `lane_offset` 方向和幅度符合车辆视角。
+3. 用更多真实赛道视频复测升级后的 `LaneDetector`，重点观察大理石边界、鞋/手/衣物遮挡、障碍物遮挡和急弯处的 `lane_offset` 连续性。
 4. STM32 上电并确认串口后，先运行 serial-test，再考虑低速闭环测试。
 5. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
 6. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。
