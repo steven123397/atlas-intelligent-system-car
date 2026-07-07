@@ -120,6 +120,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 摄像头 dry-run 5 帧验证通过，`lane_offset` 有输出，运行日志包含 `traffic_raw`、`traffic_stable`、`lane_offset`、`motion_command`、`serial_tx`。
 - 摄像头对准红灯 dry-run 30 帧验证通过：15 帧有 YOLO detection，`traffic_raw=RED` 15 帧，`traffic_stable=RED` 24 帧，frame 6 起进入稳定红灯，`RED_STOP` 输出 `S`。
 - 上述摄像头和红灯验证均使用 `--comm dry-run`，未连接或控制 STM32。
+- 2026-07-07 上车最终检查：摄像头枚举为 `/dev/video0`，STM32 通过 CH340 枚举为 `/dev/ttyUSB0`；`/dev/ttyACM0` 不响应当前协议。摄像头当时未对准赛道或红绿灯，因此只验证采集、推理和 dry-run 控制链路，不评估循迹/红绿灯效果。
+- 已在串口进入 `MODE RC`/`ARM` 前增加检测器预热，避免首次 OM 推理冷启动超过下位机 500ms failsafe 窗口。
 
 ## 5. 当前风险
 
@@ -128,7 +130,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 摄像头实测 | 基础通过 | `/dev/video0` 可读，OpenCV 和主程序 camera dry-run 均通过；仍需车载安装角度、曝光和赛道视角验证。 |
 | 红绿灯模型 | 链路通过，精度待加强 | 红灯实测可检测并稳定输出 `S`；但训练素材不足 100 张，检测置信度多在 0.25-0.26 附近，漏检率偏高，需要补数据重训。 |
 | 跟车模型 | 缺失 | 工程链路已接 `lead_car`，但当前部署模型 labels 只有 `traffic_light`，不会输出 `lead_car`。 |
-| STM32 实机串口 | 未连接 | 当前只验证 dry-run；真串口测试需先确认 STM32 上电和串口设备。 |
+| STM32 实机串口 | 安全握手通过 | 当前车上设备为 `/dev/ttyUSB0`，`PING/ST/S` 和 `MODE RC/ARM/HB/S/DISARM` 已通过；尚未发运动命令。 |
 | STM32 新安全流程 | dry-run 已适配 | 正常运行使用 `MODE RC` + `ARM` + `HB`；实机仍需在 STM32 上电后验证返回格式和 500ms failsafe 行为。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |

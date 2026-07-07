@@ -78,7 +78,7 @@ follow_car:
 
 serial:
   comm: dry-run
-  device: /dev/ttyAMA0
+  device: /dev/ttyUSB0
   baudrate: 115200
   read_timeout: 0.1
   min_send_interval: 0.05

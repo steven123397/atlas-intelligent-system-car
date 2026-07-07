@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict
 
 import cv2
+import numpy as np
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
@@ -118,7 +119,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     },
     "serial": {
         "comm": "dry-run",
-        "device": "/dev/ttyAMA0",
+        "device": "/dev/ttyUSB0",
         "baudrate": 115200,
         "read_timeout": 0.1,
         "min_send_interval": 0.05,
@@ -369,6 +370,22 @@ def leave_serial_mode_if_needed(comm, logger, cfg: Dict[str, Any]) -> None:
         send_and_log(comm, logger, "MODE SAFE", "motion-exit")
 
 
+def warm_up_detector_if_needed(detector, cfg: Dict[str, Any], logger) -> None:
+    if detector is None or not getattr(detector, "enabled", False):
+        return
+    model_cfg = cfg["model"]
+    height = int(model_cfg["input_height"])
+    width = int(model_cfg["input_width"])
+    frame = np.zeros((height, width, 3), dtype=np.uint8)
+    t0 = time.time()
+    try:
+        detections = detector.detect(frame)
+    except Exception:
+        logger.exception("detector warm-up failed")
+        raise
+    logger.info("detector warm-up detections=%d latency_ms=%.3f", len(detections), (time.time() - t0) * 1000.0)
+
+
 def run_command_sequence_open(comm, logger, commands: tuple[str, ...], label: str, delay: float = 0.0) -> int:
     for command in commands:
         result = send_and_log(comm, logger, command, label)
@@ -495,6 +512,7 @@ def main() -> int:
             input_path=cfg["runtime"]["input"],
             camera_id=int(cfg["runtime"]["camera_id"]),
         )
+        warm_up_detector_if_needed(detector, cfg, logger)
 
         comm.open()
         comm_open = True
