@@ -241,11 +241,14 @@ speed = clamp(speed, 200, 800)
 
 ```text
 base_speed = 500
-min_speed = 220
+min_speed = 200
 Kp = 100
 Kd = 8
 slow_ratio = 0.65
 large_error_threshold = 0.25
+curve_error_threshold = 0.10
+curve_min_angle = 40
+curve_speed = 210
 angle_limit = 60
 ```
 
@@ -261,6 +264,8 @@ T <speed> <angle>
 abs(error) <= 0.25 -> T <speed> <pd_angle>
 abs(error) >  0.25 -> T <reduced_speed> <limited_angle>
 ```
+
+现场弯道实测发现 `lane_offset` 在 `0.10..0.20` 时已经需要明显转向，单纯 PD 输出十几度不足以入弯。因此正常循迹会在 `abs(error) >= curve_error_threshold` 时把 `T` 转角提升到至少 `curve_min_angle`，并把速度压到 `curve_speed` 附近。
 
 如现场确认麦轮横移更适合赛道修正，可通过 `use_strafe_for_large_error=true` 打开持续大偏差后的 `SL/SR` 辅助；默认保持关闭。
 

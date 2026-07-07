@@ -202,12 +202,23 @@ speed = base_speed * (1 - slow_ratio * abs(error))
 
 ```text
 base_speed = 500
-min_speed = 220
+min_speed = 200
 Kp = 100
 Kd = 8
 slow_ratio = 0.65
+curve_error_threshold = 0.10
+curve_min_angle = 40
+curve_speed = 210
 speed clamp = 200..800
 angle clamp = -60..60
+```
+
+弯道入口可以使用转向增强：
+
+```text
+if abs(error) >= curve_error_threshold:
+    angle = sign(error) * max(abs(angle), curve_min_angle)
+    speed <= curve_speed
 ```
 
 发送示例：

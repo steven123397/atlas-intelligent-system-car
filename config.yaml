@@ -26,7 +26,7 @@ control:
   base_speed: 500
   yellow_base_speed: 300
   unknown_base_speed: 250
-  min_speed: 220
+  min_speed: 200
   speed_min: 200
   speed_max: 800
   kp: 100.0
@@ -34,6 +34,9 @@ control:
   slow_ratio: 0.65
   angle_limit: 60
   large_error_threshold: 0.25
+  curve_error_threshold: 0.10
+  curve_min_angle: 40
+  curve_speed: 210
   strafe_speed: 300
   line_lost_search_speed: 220
   line_lost_search_angle: 30
@@ -42,7 +45,7 @@ control:
   error_filter_alpha: 0.6
   max_error_step: 0.18
   angle_deadband: 1
-  angle_rate_limit: 24
+  angle_rate_limit: 40
   speed_rate_limit: 120
   send_interval: 0.1
   red_stop_interval: 0.3

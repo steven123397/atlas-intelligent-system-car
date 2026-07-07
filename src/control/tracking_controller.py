@@ -18,7 +18,7 @@ class TrackingConfig:
     base_speed: int = 500
     yellow_base_speed: int = 300
     unknown_base_speed: int = 250
-    min_speed: int = 220
+    min_speed: int = 200
     speed_min: int = 200
     speed_max: int = 800
     kp: float = 100.0
@@ -26,6 +26,9 @@ class TrackingConfig:
     slow_ratio: float = 0.65
     angle_limit: int = 60
     large_error_threshold: float = 0.25
+    curve_error_threshold: float = 0.10
+    curve_min_angle: int = 40
+    curve_speed: int = 210
     strafe_speed: int = 300
     use_strafe_for_large_error: bool = False
     large_error_strafe_delay: float = 0.4
@@ -36,7 +39,7 @@ class TrackingConfig:
     error_filter_alpha: float = 0.6
     max_error_step: float = 0.18
     angle_deadband: int = 1
-    angle_rate_limit: int = 24
+    angle_rate_limit: int = 40
     speed_rate_limit: int = 120
 
 
@@ -99,7 +102,10 @@ class TrackingController:
             return self._large_error_command(error, traffic, base_speed, now)
 
         self.large_error_since = None
-        return self._track_turn_command(error, traffic, base_speed, "tracking", now)
+        reason = "tracking"
+        if abs(error) >= self.config.curve_error_threshold:
+            reason = "curve_turn_right" if error > 0 else "curve_turn_left"
+        return self._track_turn_command(error, traffic, base_speed, reason, now)
 
     def _smooth_error(self, raw_error: float) -> float:
         cfg = self.config
@@ -167,9 +173,14 @@ class TrackingController:
         angle = self._pd_angle(error, now)
         if force_angle_limit:
             angle = cfg.angle_limit if error > 0 else -cfg.angle_limit
+        elif abs(error) >= cfg.curve_error_threshold:
+            turn_sign = 1 if error > 0 else -1
+            angle = turn_sign * max(abs(angle), cfg.curve_min_angle)
 
         speed = base_speed * (1.0 - self.config.slow_ratio * abs(error))
         speed = int(round(clamp(speed, cfg.min_speed, cfg.speed_max)))
+        if abs(error) >= cfg.curve_error_threshold:
+            speed = min(speed, cfg.curve_speed)
         speed = int(clamp(speed, cfg.speed_min, cfg.speed_max))
         angle_int = int(round(clamp(angle, -cfg.angle_limit, cfg.angle_limit)))
         speed, angle_int = self._shape_output(speed, angle_int)
