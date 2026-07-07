@@ -20,13 +20,13 @@ class LaneDetectorConfig:
     lane_width_ratio: float = 0.58
     lane_width_min_ratio: float = 0.40
     lane_width_max_ratio: float = 0.9
-    edge_margin_ratio: float = 0.04
+    edge_margin_ratio: float = 0.02
     road_v_max: int = 145
     road_s_max: int = 100
     road_bottom_touch_ratio: float = 0.12
     road_min_area_ratio: float = 0.01
     road_close_size: int = 45
-    road_dilate_size: int = 7
+    road_dilate_size: int = 25
     white_s_max: int = 95
     white_v_min: int = 145
     white_gray_min: int = 145
