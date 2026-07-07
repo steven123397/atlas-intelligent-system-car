@@ -130,6 +130,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-07 100 帧实车弯道试跑后确认原转向过保守：`Kp=35` 使 `lane_offset=0.18` 仅输出约 `6` 度，且 `ControlTick` 小角度合并导致更新偏慢，实际表现为基本不入弯。已将循迹默认调到 `Kp=100`、`Kd=8`、`angle_limit=60`、`angle_deadband=1`、`angle_rate_limit=24`，弯道最低速度降到 `220`，循迹 keepalive 缩短到 `0.12s`；主输出仍为 `T speed angle`，不恢复 `SL/SR` 主控。
 - 2026-07-07 右转入口视角复核：实车画面仍在赛道上，但弯道白线靠近画面边缘，原 `LaneDetector` 的赛道支撑区外扩过窄且边缘过滤偏严，导致 60 帧中仅 3 帧有效、误进入 `line_lost`。已将 `road_dilate_size` 调到 `25`、`edge_margin_ratio` 调到 `0.02`；同一组右弯 debug 帧离线回放从 `3/60` 有效提升到 `60/60` 有效。
 - 2026-07-07 50 帧右转复测显示视觉和串口均稳定，但多数中等偏差仍只输出十几度，实车仍脱离弯道。控制层已加入弯道增强：`abs(lane_offset) >= 0.10` 时转角至少 `40` 度、速度压到 `210` 左右，大偏差继续允许接近 `60` 度；`angle_rate_limit` 放宽到 `40`，便于更快给出入弯动作。
+- 2026-07-08 按最新下位机向量控制说明，上位机正常循迹和跟车主输出从 `T speed angle` 切换为 `V vx 0 wz`：`angle_error` 先由 `lane_offset` 的 PD 结果得到，再按 `wz=angle_error*8` 限制到 `-400..400`；`vx` 按角度分段为 `380/330/260/180`，死区 `3` 度，丢线短时 `V 180 0 0`、持续丢线 `S`。`DryRunComm` 已同步新的 `V` 四轮分配公式，主循环增加 `control_repeat_interval=0.05s` 的控制命令重发线程。
 
 ## 5. 当前风险
 

@@ -71,26 +71,26 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 ```text
 frame error / comm error -> S
 stable RED               -> S
-GREEN + lane center      -> T speed angle
-YELLOW                   -> 降速 T speed angle
+GREEN + lane center      -> V vx 0 wz
+YELLOW                   -> 降速 V vx 0 wz
 UNKNOWN                  -> 短时保持上一状态，超时后低速/保守
-large lane error         -> SL/SR
-line lost                -> 短时搜索，超时 S
+large lane error         -> V 180 0 limited_wz
+line lost                -> 短时低速直行，超时 S
 ```
 
 示例验证结果：
 
 ```text
 RED          -> S
-GREEN center -> T 500 0
-GREEN right  -> T 450 45
-line lost    -> T 250 18
+GREEN center -> V 380 0 0
+GREEN right  -> V 180 0 320
+line lost    -> V 180 0 0
 frame error  -> S
 ```
 
 ## 5. 已知风险
 
-- `LaneDetector` 已升级为黑色赛道地毯支撑区 + 白色边沿线检测 + 多扫描带投票 + 连续帧中心平滑；控制/串口侧已加入循迹误差滤波、输出限变、`T` 命令节流和安全停车优先；现场循迹前仍需要按赛道颜色、光照、相机角度、杂物遮挡和车速调参。
+- `LaneDetector` 已升级为黑色赛道地毯支撑区 + 白色边沿线检测 + 多扫描带投票 + 连续帧中心平滑；控制/串口侧已加入循迹误差滤波、`V` 向量输出限变、固定周期重发和安全停车优先；现场循迹前仍需要按赛道颜色、光照、相机角度、杂物遮挡和车速调参。
 - `--no-detector-ok` 目前不能在模型路径存在但 `acl` 不可导入时完全跳过检测器；后续可增强为真正的 dry-run 检测器开关。
 - `src/ascend/acl_model.py` 来源于课程/华为样例，仍有样例代码痕迹，后续可以逐步清理。
 - 摄像头实测尚未完成，无法确认曝光、视角、帧率和交通灯 HSV 阈值是否稳定。

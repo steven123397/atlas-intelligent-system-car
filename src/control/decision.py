@@ -19,6 +19,9 @@ class FollowControlConfig:
     far_speed: int = 420
     unknown_speed: int = 250
     kp: float = 32.0
+    vector_kp: float = 8.0
+    wz_limit: int = 400
+    angle_deadband: int = 3
     lane_weight: float = 0.65
     lead_weight: float = 0.35
     angle_limit: int = 35
@@ -122,14 +125,18 @@ class DecisionEngine:
             reason = "follow_lane_only"
 
         speed = self._follow_speed(distance)
-        angle = int(round(clamp(cfg.kp * error, -cfg.angle_limit, cfg.angle_limit)))
+        angle_error = int(round(clamp(cfg.kp * error, -cfg.angle_limit, cfg.angle_limit)))
+        if abs(angle_error) < cfg.angle_deadband:
+            angle_error = 0
+        wz = int(round(clamp(angle_error * cfg.vector_kp, -cfg.wz_limit, cfg.wz_limit)))
         return MotionCommand(
             mode="FOLLOW",
             speed=speed,
-            angle=angle,
+            angle=angle_error,
+            wz=wz,
             traffic_light=state.traffic_light,
             reason=reason,
-            command=f"T {speed} {angle}",
+            command=f"V {speed} 0 {wz}",
             error=error,
         )
 
