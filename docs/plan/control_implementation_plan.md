@@ -141,11 +141,11 @@ powershell -ExecutionPolicy Bypass -File scripts\local_dry_run.ps1 -Mode motion-
 ```bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 /usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "F 300"
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "S"
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --send "V 0 0 0"
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --send "F 300"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --send "S"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --send "V 0 0 0"
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --motion-test
 ```
 
 Atlas 脚本入口：
@@ -153,8 +153,8 @@ Atlas 脚本入口：
 ```bash
 ./scripts/atlas_run.sh --source none --comm dry-run --max-frames 1 --no-detector-ok
 ./scripts/atlas_run.sh --comm dry-run --serial-test
-./scripts/atlas_run.sh --comm serial --serial /dev/ttyAMA0 --serial-test
-./scripts/atlas_run.sh --comm serial --serial /dev/ttyAMA0 --motion-test
+./scripts/atlas_run.sh --comm serial --serial /dev/ttyUSB0 --serial-test
+./scripts/atlas_run.sh --comm serial --serial /dev/ttyUSB0 --motion-test
 ```
 
 `--serial-test` 发送：
@@ -181,6 +181,21 @@ T 300 20
 S
 T 300 -20
 S
+V 300 0 0
+S
+V -300 0 0
+S
+V 0 -300 0
+S
+V 0 300 0
+S
+V 300 0 -100
+S
+V 300 0 100
+S
+V 0 0 0
+S
+DISARM
 MODE SAFE
 ```
 
@@ -310,8 +325,8 @@ Atlas 端验收：
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 /usr/local/miniconda3/bin/python src/main.py --source none --comm dry-run --max-frames 1 --no-detector-ok
 /usr/local/miniconda3/bin/python src/main.py --comm dry-run --serial-test
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --motion-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --motion-test
 ```
 
 闭环验收：

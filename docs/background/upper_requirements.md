@@ -1,6 +1,6 @@
 # Atlas 上位机需求文档
 
-本文档以最新下位机协议文档 `docs/background/lower_level_protocol.md` 为准。旧的 `TURN/STOP/STATUS` 主协议已经调整为新的 `T/S/ST` 主协议。
+本文档以最新下位机协议文档 `docs/background/lower_level_protocol.md` 为准。旧的 `TURN/STOP/STATUS` 主协议已经调整为新的 `T/S/ST`，并补充 `MODE/ARM/DISARM/HB` 安全流程和 `V vx vy wz` 向量运动命令。
 
 ## 1. 项目定位
 
@@ -28,7 +28,7 @@ Atlas 项目目录：
 - CANN / ATC：`/usr/local/Ascend/ascend-toolkit/6.2.RC2`。
 - Python：3.9。
 - 运行 Python：优先 `/usr/local/miniconda3/bin/python`，并先 `source /usr/local/Ascend/ascend-toolkit/set_env.sh`。
-- Atlas 串口设备：优先 `/dev/ttyAMA0`，备用 `/dev/ttyAMA1` 或 `/dev/ttyUSB0`。
+- Atlas 串口设备：当前车上 CH340 枚举为 `/dev/ttyUSB0`；如果后续改为直连板载 UART，再按现场枚举使用 `/dev/ttyAMA0` 或 `/dev/ttyAMA1`。
 - 本地资料包已放到 Atlas 项目目录：`atlas_yolov5.zip`、`python-periphery.zip`。
 - 摄像头可能尚未接入，程序必须支持 `image`、`video`、`camera`、`none` 输入源。
 
@@ -52,7 +52,7 @@ space-separated arguments
 Atlas 默认：
 
 ```text
-serial device: /dev/ttyAMA0
+serial device: /dev/ttyUSB0
 baudrate: 115200
 read timeout: 0.05..0.1s
 send interval: >= 50ms
@@ -271,7 +271,7 @@ os.open + termios + select
 
 串口模块必须支持：
 
-- 打开 `/dev/ttyAMA0` 或命令行指定设备。
+- 打开 `/dev/ttyUSB0` 或命令行指定设备。
 - 设置 `115200 8N1`。
 - `send_line(command)` 自动补 `\n`。
 - 识别 `OK`、`ERR`、`timeout`、`UNKNOWN`。
@@ -358,7 +358,7 @@ MODE SAFE
 串口验收：
 
 - dry-run 能打印 `PING`、`ST`、`S`。
-- serial 能打开 `/dev/ttyAMA0`。
+- serial 能打开当前 STM32 设备，车上 CH340 默认为 `/dev/ttyUSB0`。
 - `PING` 收到 `OK PONG`。
 - `ST` 收到 `OK ST ...`。
 - 正常运行能进入 `MODE RC` 并 `ARM`，退出时能 `DISARM`。

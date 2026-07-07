@@ -58,8 +58,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     },
     "control": {
         "safe_speed": 0.25,
-        "max_speed_int": 800,
-        "max_turn_angle": 45,
+        "max_speed_int": 1000,
+        "max_turn_angle": 90,
         "lane_deadband": 0.08,
         "base_speed": 500,
         "yellow_base_speed": 300,
@@ -424,6 +424,7 @@ def leave_serial_mode_if_needed(comm, logger, cfg: Dict[str, Any]) -> None:
     if motion_mode == "RC":
         send_and_log(comm, logger, "DISARM", "motion-exit")
     elif motion_mode == "TEST":
+        send_and_log(comm, logger, "DISARM", "motion-exit")
         send_and_log(comm, logger, "MODE SAFE", "motion-exit")
 
 
@@ -469,6 +470,7 @@ def run_mode_test_sequence(comm, logger) -> int:
         return run_command_sequence_open(comm, logger, ("F 300", "S"), "mode-test", delay=0.2)
     finally:
         send_safe_stop(comm, logger, "mode-test_exit")
+        send_and_log(comm, logger, "DISARM", "mode-test_exit")
         send_and_log(comm, logger, "MODE SAFE", "mode-test_exit")
         comm.close()
 
@@ -485,12 +487,40 @@ def run_motion_test(comm, logger, delay: float) -> int:
         return run_command_sequence_open(
             comm,
             logger,
-            ("F 300", "S", "B 300", "S", "SR 300", "S", "SL 300", "S", "T 300 20", "S", "T 300 -20", "S"),
+            (
+                "F 300",
+                "S",
+                "B 300",
+                "S",
+                "SR 300",
+                "S",
+                "SL 300",
+                "S",
+                "T 300 20",
+                "S",
+                "T 300 -20",
+                "S",
+                "V 300 0 0",
+                "S",
+                "V -300 0 0",
+                "S",
+                "V 0 -300 0",
+                "S",
+                "V 0 300 0",
+                "S",
+                "V 300 0 -100",
+                "S",
+                "V 300 0 100",
+                "S",
+                "V 0 0 0",
+                "S",
+            ),
             "motion-test",
             delay=delay,
         )
     finally:
         send_safe_stop(comm, logger, "motion-test_exit")
+        send_and_log(comm, logger, "DISARM", "motion-test_exit")
         send_and_log(comm, logger, "MODE SAFE", "motion-test_exit")
         comm.close()
 
@@ -506,6 +536,7 @@ def run_single_send(comm, logger, command: str) -> int:
     finally:
         send_safe_stop(comm, logger, "send_exit")
         if command_requires_motion_mode(command):
+            send_and_log(comm, logger, "DISARM", "send_exit")
             send_and_log(comm, logger, "MODE SAFE", "send_exit")
         comm.close()
 

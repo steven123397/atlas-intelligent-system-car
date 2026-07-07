@@ -50,7 +50,7 @@ Run STM32 serial smoke test:
 
 ```bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
-/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyAMA0 --serial-test
+/usr/local/miniconda3/bin/python src/main.py --comm serial --serial /dev/ttyUSB0 --serial-test
 ```
 
 ## Documents

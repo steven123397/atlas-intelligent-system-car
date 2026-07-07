@@ -1,6 +1,6 @@
 # 上位机源码状态
 
-更新时间：2026-07-06
+更新时间：2026-07-07
 
 本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
 
@@ -76,6 +76,7 @@ Atlas 运行目录：
 - 已补充 `scripts/atlas_run.sh` 和 `scripts/local_dry_run.ps1`，减少手动输入长命令。
 - `scripts/atlas_run.sh` 已修复为可执行脚本权限，可直接作为 Atlas 入口运行。
 - YOLO 后处理已适配当前 `traffic_light.om` 的多输出结构：优先使用 `[1,25200,6]` decoded output，没有 decoded output 时再解 3 个 YOLO head。
+- 已按下位机最新 `driver(2).md` 核对 dry-run 和测试路径：`--motion-test` 覆盖 `V vx vy wz`，`TEST` 调试结束按建议发送 `DISARM` + `MODE SAFE`，dry-run 会校验 `T/V/W` 参数和范围。
 
 ## 4. 已验证内容
 
@@ -123,6 +124,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-07 上车最终检查：摄像头枚举为 `/dev/video0`，STM32 通过 CH340 枚举为 `/dev/ttyUSB0`；`/dev/ttyACM0` 不响应当前协议。摄像头当时未对准赛道或红绿灯，因此只验证采集、推理和 dry-run 控制链路，不评估循迹/红绿灯效果。
 - 已在串口进入 `MODE RC`/`ARM` 前增加检测器预热，避免首次 OM 推理冷启动超过下位机 500ms failsafe 窗口。
 - 2026-07-07 循迹上车试跑：赛道对准后 dry-run 30 帧稳定输出 `T 250 0`，`lane_offset` 约 `-0.006`，无红灯误判。首次真串口试跑因 500ms failsafe 在第一条 `T` 被拦截，随后增加独立 `HB` 心跳线程和串口发送锁；修复后真串口 10 帧短跑通过，输出 `T 250 -1/-2`，最后 `S` + `DISARM` 正常。
+- 2026-07-07 本机按最新下位机文档复核：`compileall`、`local_dry_run.ps1 -Mode smoke`、dry-run `serial-test`、dry-run `motion-test`、单条 `--send "V 0 0 0"` 均已通过；`motion-test` 现在包含 `V` 向量运动测试和 `DISARM/MODE SAFE` 收尾。
 
 ## 5. 当前风险
 

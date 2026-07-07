@@ -19,8 +19,8 @@ model:
 
 control:
   safe_speed: 0.25
-  max_speed_int: 300
-  max_turn_angle: 45
+  max_speed_int: 1000
+  max_turn_angle: 90
   lane_deadband: 0.08
   red_stop: true
   base_speed: 500

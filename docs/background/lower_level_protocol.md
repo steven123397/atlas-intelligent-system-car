@@ -1,6 +1,6 @@
 # 下位机驱动配置与串口命令说明
 
-本文档记录当前 STM32 下位机的电机驱动配置、串口协议、遥控安全流程和调试命令。Atlas 200I DK A2 上位机和手机 App 遥控服务应按本文档与下位机通信。
+本文档记录当前 STM32 下位机的电机驱动配置、串口协议、遥控安全流程和调试命令。Atlas200I DK A2 上位机和手机 App 遥控服务应按本文档与下位机通信。
 
 ## 1. 固件职责
 
@@ -247,13 +247,185 @@ V vx vy wz
 示例：
 
 ```text
-V 500 0 0
-V -500 0 0
-V 0 -400 0
-V 0 400 0
-V 400 0 -150
-V 400 0 150
-V 0 0 0
+V 500 0 0       # 前进
+V -500 0 0      # 后退
+V 0 -400 0      # 左平移
+V 0 400 0       # 右平移
+V 400 0 -150    # 前进并左转
+V 400 0 150     # 前进并右转
+V 0 0 0         # 四轮目标速度为 0
 ```
 
 `V` 内部调用 `Drive_SetVector(vx, vy, wz)`，不会改变底层 STEP 翻转逻辑。
+
+## 11. 四轮原始调试命令
+
+```text
+W fl fr rl rr
+```
+
+| 参数 | 含义 |
+| --- | --- |
+| `fl` | 前左轮逻辑速度 |
+| `fr` | 前右轮逻辑速度 |
+| `rl` | 后左轮逻辑速度 |
+| `rr` | 后右轮逻辑速度 |
+
+示例：
+
+```text
+W 300 300 300 300
+W 300 -300 300 -300
+```
+
+`W` 只建议用于轮位和方向调试，正常 App 遥控优先使用 `V`。
+
+## 12. 返回信息
+
+初始化成功：
+
+```text
+OK DRIVE READY ver=1 mode=SAFE armed=0 max=1000 default=500 step_limit=1000 step_hz=4000 turn_angle=90 timeout=500
+```
+
+运动成功：
+
+```text
+OK V mode=RC armed=1 failsafe=0 en=1 fl=300 fr=300 rl=300 rr=300
+OK F mode=RC armed=1 failsafe=0 en=1 fl=500 fr=500 rl=500 rr=500
+OK S mode=RC armed=1 failsafe=0
+```
+
+错误信息：
+
+```text
+ERR ARM MODE mode=SAFE
+ERR LOCKED cmd=F mode=SAFE armed=0 failsafe=0
+ERR FAILSAFE timeout
+ERR USAGE: T speed angle
+ERR USAGE: V vx vy wz
+ERR USAGE: W fl fr rl rr
+ERR UART LINE TOO LONG
+ERR UNKNOWN CMD: xxx
+```
+
+## 13. 调试流程
+
+### 13.1 通信测试
+
+```text
+PING
+ST
+```
+
+期望：
+
+```text
+OK PONG
+mode=SAFE armed=0 failsafe=0
+```
+
+### 13.2 解锁遥控
+
+```text
+MODE RC
+ARM
+ST
+```
+
+期望：
+
+```text
+mode=RC armed=1 failsafe=0
+```
+
+### 13.3 低速运动测试
+
+建议先将车轮架空。
+
+```text
+F 300
+S
+B 300
+S
+SL 300
+S
+SR 300
+S
+T 300 -20
+S
+T 300 20
+S
+```
+
+### 13.4 向量控制测试
+
+```text
+V 300 0 0
+S
+V -300 0 0
+S
+V 0 -300 0
+S
+V 0 300 0
+S
+V 300 0 -100
+S
+V 300 0 100
+S
+```
+
+### 13.5 超时停车测试
+
+执行：
+
+```text
+MODE RC
+ARM
+F 300
+```
+
+然后停止发送任何命令。约 `500 ms` 后应返回：
+
+```text
+ERR FAILSAFE timeout
+```
+
+查询：
+
+```text
+ST
+```
+
+期望包含：
+
+```text
+armed=0 failsafe=1
+```
+
+## 14. 调向说明
+
+如果某个电机方向相反，优先修改 `Core/Src/drive.c` 顶部对应的：
+
+```c
+WHEEL_FL_DIR_SIGN
+WHEEL_FR_DIR_SIGN
+WHEEL_RL_DIR_SIGN
+WHEEL_RR_DIR_SIGN
+```
+
+如果整块驱动板的 FR 电平定义相反，再修改：
+
+```c
+DRIVE_DIR_FORWARD_LEVEL
+DRIVE_DIR_REVERSE_LEVEL
+```
+
+## 15. 上位机控制建议
+
+- App 正常遥控优先发送 `V vx vy wz`。
+- 按钮遥控可以继续使用 `F/B/SL/SR/T/S`。
+- App 按下按钮时发送运动命令，松手立即发送 `S`。
+- App 或 Atlas 每 `100..200 ms` 发送一次 `HB` 保活。
+- App 断开、Atlas 服务退出、串口异常或用户急停时发送 `S` 和 `DISARM`。
+- 下位机底层 STEP 翻转逻辑没有被遥控协议改变。
