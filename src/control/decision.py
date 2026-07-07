@@ -86,6 +86,8 @@ class DecisionEngine:
             traffic_state=state.traffic_light,
             confidence=state.confidence,
             line_error=state.lane_offset,
+            lane_confidence=state.lane_confidence,
+            lane_mode=state.lane_mode,
             frame_ok=state.frame_ok,
             comm_error=self.comm_error,
         )
@@ -122,7 +124,13 @@ class DecisionEngine:
             reason = "follow_lane_only"
 
         speed = self._follow_speed(distance)
+        if (state.lane_mode or "").upper().startswith("SINGLE"):
+            speed = min(speed, 260)
+        elif (state.lane_mode or "").upper() == "COAST":
+            speed = min(speed, 220)
         angle = int(round(clamp(cfg.kp * error, -cfg.angle_limit, cfg.angle_limit)))
+        if state.lane_confidence and state.lane_confidence < 0.6:
+            angle = int(round(angle * 0.7))
         return MotionCommand(
             mode="FOLLOW",
             speed=speed,

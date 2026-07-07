@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 import cv2
 import numpy as np
+
+
+LEFT = "LEFT"
+RIGHT = "RIGHT"
+UNKNOWN = "UNKNOWN"
 
 
 @dataclass(frozen=True)
@@ -32,6 +37,16 @@ class LaneDetectorConfig:
     white_gray_min: int = 145
     center_smoothing_alpha: float = 0.55
     max_center_jump_ratio: float = 0.22
+    single_center_jump_ratio: float = 0.16
+    identity_match_ratio: float = 0.18
+    bottom_anchor_min_y_ratio: float = 0.62
+    bottom_left_max_ratio: float = 0.48
+    bottom_right_min_ratio: float = 0.52
+    identity_vote_margin: float = 1.20
+    min_single_vote_weight: float = 1.0
+    single_lane_confidence: float = 0.58
+    coast_confidence: float = 0.25
+    coast_frames: int = 3
 
 
 @dataclass(frozen=True)
@@ -41,23 +56,125 @@ class LineComponent:
     width: int
 
 
+@dataclass(frozen=True)
+class BandObservation:
+    y: int
+    weight: float
+    components: tuple[LineComponent, ...]
+
+
+@dataclass(frozen=True)
+class LaneDetectionResult:
+    valid: bool
+    offset: float | None = None
+    center_x: float | None = None
+    confidence: float = 0.0
+    mode: str = "LOST"
+    lane_identity: str = UNKNOWN
+    reason: str = ""
+    line_count: int = 0
+    left_x: float | None = None
+    right_x: float | None = None
+    bottom_anchor_x: float | None = None
+
+
 class LaneDetector:
     def __init__(self, min_pixels: int = 80, config: LaneDetectorConfig | None = None):
         self.min_pixels = min_pixels
         self.config = config or LaneDetectorConfig()
         self.last_center_x: float | None = None
+        self.last_left_x: float | None = None
+        self.last_right_x: float | None = None
+        self.last_lane_width: float | None = None
+        self.last_identity = UNKNOWN
+        self.coast_count = 0
+        self.last_result = LaneDetectionResult(valid=False, reason="init")
 
     def detect(self, frame: np.ndarray) -> Optional[float]:
+        return self.detect_state(frame).offset
+
+    def detect_state(self, frame: np.ndarray) -> LaneDetectionResult:
         h, w = frame.shape[:2]
-        center_x = self._estimate_center_x(frame)
-        if center_x is None:
-            return None
-        center_x = self._stabilize_center(center_x, w)
-        offset = (center_x - (w / 2.0)) / (w / 2.0)
-        return float(np.clip(offset, -1.0, 1.0))
+        result = self._estimate_lane(frame, w)
+        self.last_result = result
+        return result
 
     def reset(self) -> None:
         self.last_center_x = None
+        self.last_left_x = None
+        self.last_right_x = None
+        self.last_lane_width = None
+        self.last_identity = UNKNOWN
+        self.coast_count = 0
+        self.last_result = LaneDetectionResult(valid=False, reason="reset")
+
+    def _estimate_lane(self, frame: np.ndarray, image_width: int) -> LaneDetectionResult:
+        h, _ = frame.shape[:2]
+        cfg = self.config
+        y0 = int(h * cfg.roi_top_ratio)
+        y1 = int(h * cfg.roi_bottom_ratio)
+        if y1 <= y0:
+            return self._coast_or_lost(image_width, "invalid_roi")
+
+        roi = frame[y0:y1, :]
+        road_mask = self._road_mask(roi)
+        line_mask = self._line_mask(roi, road_mask)
+        if int(np.count_nonzero(line_mask)) < self.min_pixels:
+            return self._coast_or_lost(image_width, "not_enough_line_pixels")
+
+        bands = self._band_observations(line_mask, image_width)
+        if not bands:
+            return self._coast_or_lost(image_width, "no_line_bands")
+
+        double_result = self._estimate_double_lane(bands, image_width)
+        if double_result.valid:
+            return self._accept_result(double_result, image_width)
+
+        single_result = self._estimate_single_lane(bands, image_width, line_mask.shape[0])
+        if single_result.valid:
+            return self._accept_result(single_result, image_width)
+
+        return self._coast_or_lost(image_width, single_result.reason or "unknown_single_identity")
+
+    def _accept_result(self, result: LaneDetectionResult, image_width: int) -> LaneDetectionResult:
+        if result.center_x is None:
+            return self._coast_or_lost(image_width, result.reason or "missing_center")
+
+        mode = result.mode.upper()
+        if self.last_center_x is not None and mode != "DOUBLE":
+            max_jump = image_width * self.config.single_center_jump_ratio
+            if abs(result.center_x - self.last_center_x) > max_jump:
+                return self._coast_or_lost(image_width, f"{mode.lower()}_center_jump")
+
+        center_x = self._stabilize_center(result.center_x, image_width)
+        result = replace(
+            result,
+            center_x=center_x,
+            offset=self._offset(center_x, image_width),
+        )
+        self._remember_lane(result, image_width)
+        self.coast_count = 0
+        return result
+
+    def _remember_lane(self, result: LaneDetectionResult, image_width: int) -> None:
+        lane_width = self._lane_width_guess(image_width)
+        if result.mode == "DOUBLE" and result.left_x is not None and result.right_x is not None:
+            self.last_left_x = result.left_x
+            self.last_right_x = result.right_x
+            self.last_lane_width = max(1.0, result.right_x - result.left_x)
+            self.last_identity = UNKNOWN
+            return
+
+        if result.mode == "SINGLE_LEFT" and result.left_x is not None:
+            self.last_left_x = result.left_x
+            self.last_right_x = result.left_x + lane_width
+            self.last_identity = LEFT
+            return
+
+        if result.mode == "SINGLE_RIGHT" and result.right_x is not None:
+            self.last_right_x = result.right_x
+            self.last_left_x = result.right_x - lane_width
+            self.last_identity = RIGHT
 
     def _stabilize_center(self, center_x: float, image_width: int) -> float:
         if self.last_center_x is None:
@@ -75,43 +192,264 @@ class LaneDetector:
         self.last_center_x = center_x
         return center_x
 
-    def _estimate_center_x(self, frame: np.ndarray) -> float | None:
-        h, w = frame.shape[:2]
-        cfg = self.config
-        y0 = int(h * cfg.roi_top_ratio)
-        y1 = int(h * cfg.roi_bottom_ratio)
-        if y1 <= y0:
-            return None
-
-        roi = frame[y0:y1, :]
-        road_mask = self._road_mask(roi)
-        line_mask = self._line_mask(roi, road_mask)
-        if int(np.count_nonzero(line_mask)) < self.min_pixels:
-            return None
-
-        lane_width = w * cfg.lane_width_ratio
+    def _estimate_double_lane(
+        self,
+        bands: list[BandObservation],
+        image_width: int,
+    ) -> LaneDetectionResult:
         center_votes: list[tuple[float, float]] = []
-        band_centers = self._scan_band_centers(line_mask.shape[0], cfg.scan_band_count)
+        left_votes: list[tuple[float, float]] = []
+        right_votes: list[tuple[float, float]] = []
+        lane_width = self._lane_width_guess(image_width)
 
+        for band in bands:
+            pair = self._best_pair(band.components, image_width, lane_width)
+            if pair is None:
+                continue
+            left, right, support = pair
+            weight = band.weight * (0.75 + support)
+            center_votes.append(((left + right) / 2.0, weight))
+            left_votes.append((left, weight))
+            right_votes.append((right, weight))
+
+        if len(center_votes) < self.config.min_valid_bands:
+            return LaneDetectionResult(valid=False, reason="no_reliable_double_lane")
+
+        left_x = self._weighted_median(left_votes)
+        right_x = self._weighted_median(right_votes)
+        center_x = self._weighted_median(center_votes)
+        confidence = min(1.0, 0.72 + 0.07 * len(center_votes))
+        return self._make_result(
+            center_x,
+            image_width,
+            mode="DOUBLE",
+            confidence=confidence,
+            reason="double_lane",
+            line_count=2,
+            left_x=left_x,
+            right_x=right_x,
+        )
+
+    def _estimate_single_lane(
+        self,
+        bands: list[BandObservation],
+        image_width: int,
+        roi_height: int,
+    ) -> LaneDetectionResult:
+        votes: dict[str, list[tuple[float, float]]] = {LEFT: [], RIGHT: []}
+        bottom_anchor_x: float | None = None
+        reasons: dict[str, int] = {}
+
+        for band in bands:
+            component = max(band.components, key=lambda item: item.pixels)
+            identity, reason = self._component_identity(component.center, image_width, band.y, roi_height)
+            if identity not in {LEFT, RIGHT}:
+                continue
+            support = min(1.0, component.pixels / 220.0)
+            weight = band.weight * max(0.3, support)
+            if reason.startswith("bottom"):
+                weight *= 1.35
+                if bottom_anchor_x is None:
+                    bottom_anchor_x = component.center
+            votes[identity].append((component.center, weight))
+            reasons[reason] = reasons.get(reason, 0) + 1
+
+        identity = self._dominant_identity(votes)
+        if identity == UNKNOWN:
+            return LaneDetectionResult(valid=False, reason="single_identity_unconfirmed")
+
+        line_x = self._weighted_median(votes[identity])
+        lane_width = self._lane_width_guess(image_width)
+        if identity == LEFT:
+            center_x = line_x + lane_width / 2.0
+            left_x = line_x
+            right_x = line_x + lane_width
+            mode = "SINGLE_LEFT"
+        else:
+            center_x = line_x - lane_width / 2.0
+            left_x = line_x - lane_width
+            right_x = line_x
+            mode = "SINGLE_RIGHT"
+
+        center_x = float(np.clip(center_x, 0.0, image_width - 1.0))
+        confidence = min(
+            self.config.single_lane_confidence,
+            0.34 + 0.08 * len(votes[identity]) + 0.05 * len(reasons),
+        )
+        return self._make_result(
+            center_x,
+            image_width,
+            mode=mode,
+            confidence=confidence,
+            reason="single_identity_" + identity.lower(),
+            line_count=1,
+            lane_identity=identity,
+            left_x=left_x,
+            right_x=right_x,
+            bottom_anchor_x=bottom_anchor_x,
+        )
+
+    def _best_pair(
+        self,
+        components: tuple[LineComponent, ...],
+        image_width: int,
+        lane_width: float,
+    ) -> tuple[float, float, float] | None:
+        cfg = self.config
+        if len(components) < 2:
+            return None
+
+        components = tuple(sorted(components, key=lambda item: item.center))
+        image_center = image_width / 2.0
+        min_width = image_width * cfg.lane_width_min_ratio
+        max_width = image_width * cfg.lane_width_max_ratio
+        best_pair: tuple[float, float, float] | None = None
+        best_score = float("inf")
+
+        for left_idx in range(len(components)):
+            for right_idx in range(left_idx + 1, len(components)):
+                left_component = components[left_idx]
+                right_component = components[right_idx]
+                left = left_component.center
+                right = right_component.center
+                width = right - left
+                if width < min_width or width > max_width:
+                    continue
+                center = (left + right) / 2.0
+                support = min(1.0, (left_component.pixels + right_component.pixels) / 400.0)
+                score = abs(center - image_center) + 0.25 * abs(width - lane_width) - 35.0 * support
+                if score < best_score:
+                    best_score = score
+                    best_pair = (left, right, support)
+        return best_pair
+
+    def _component_identity(
+        self,
+        x: float,
+        image_width: int,
+        band_y: int,
+        roi_height: int,
+    ) -> tuple[str, str]:
+        cfg = self.config
+        tolerance = image_width * cfg.identity_match_ratio
+        left_dist = None if self.last_left_x is None else abs(x - self.last_left_x)
+        right_dist = None if self.last_right_x is None else abs(x - self.last_right_x)
+
+        if left_dist is not None and left_dist <= tolerance:
+            if right_dist is None or left_dist * cfg.identity_vote_margin < right_dist:
+                return LEFT, "history_left"
+        if right_dist is not None and right_dist <= tolerance:
+            if left_dist is None or right_dist * cfg.identity_vote_margin < left_dist:
+                return RIGHT, "history_right"
+
+        bottom_ratio = band_y / max(1, roi_height - 1)
+        if bottom_ratio >= cfg.bottom_anchor_min_y_ratio:
+            if x <= image_width * cfg.bottom_left_max_ratio:
+                return LEFT, "bottom_left"
+            if x >= image_width * cfg.bottom_right_min_ratio:
+                return RIGHT, "bottom_right"
+
+        return UNKNOWN, "identity_unknown"
+
+    def _dominant_identity(self, votes: dict[str, list[tuple[float, float]]]) -> str:
+        left_weight = sum(weight for _, weight in votes[LEFT])
+        right_weight = sum(weight for _, weight in votes[RIGHT])
+        min_weight = self.config.min_single_vote_weight
+
+        if left_weight < min_weight and right_weight < min_weight:
+            return UNKNOWN
+        if left_weight >= min_weight and right_weight < min_weight:
+            return LEFT
+        if right_weight >= min_weight and left_weight < min_weight:
+            return RIGHT
+        if left_weight >= right_weight * self.config.identity_vote_margin:
+            return LEFT
+        if right_weight >= left_weight * self.config.identity_vote_margin:
+            return RIGHT
+        return UNKNOWN
+
+    def _coast_or_lost(self, image_width: int, reason: str) -> LaneDetectionResult:
+        if self.last_center_x is not None and self.coast_count < self.config.coast_frames:
+            self.coast_count += 1
+            return self._make_result(
+                self.last_center_x,
+                image_width,
+                mode="COAST",
+                confidence=self.config.coast_confidence,
+                reason=reason,
+                line_count=0,
+                lane_identity=self.last_identity,
+                left_x=self.last_left_x,
+                right_x=self.last_right_x,
+            )
+
+        self.coast_count += 1
+        return LaneDetectionResult(
+            valid=False,
+            mode="LOST",
+            lane_identity=self.last_identity,
+            reason=reason,
+            left_x=self.last_left_x,
+            right_x=self.last_right_x,
+        )
+
+    def _make_result(
+        self,
+        center_x: float,
+        image_width: int,
+        *,
+        mode: str,
+        confidence: float,
+        reason: str,
+        line_count: int,
+        lane_identity: str = UNKNOWN,
+        left_x: float | None = None,
+        right_x: float | None = None,
+        bottom_anchor_x: float | None = None,
+    ) -> LaneDetectionResult:
+        center_x = float(np.clip(center_x, 0.0, image_width - 1.0))
+        return LaneDetectionResult(
+            valid=True,
+            offset=self._offset(center_x, image_width),
+            center_x=center_x,
+            confidence=float(np.clip(confidence, 0.0, 1.0)),
+            mode=mode,
+            lane_identity=lane_identity,
+            reason=reason,
+            line_count=line_count,
+            left_x=left_x,
+            right_x=right_x,
+            bottom_anchor_x=bottom_anchor_x,
+        )
+
+    def _lane_width_guess(self, image_width: int) -> float:
+        if self.last_lane_width is not None:
+            min_width = image_width * self.config.lane_width_min_ratio
+            max_width = image_width * self.config.lane_width_max_ratio
+            return float(np.clip(self.last_lane_width, min_width, max_width))
+        return image_width * self.config.lane_width_ratio
+
+    @staticmethod
+    def _offset(center_x: float, image_width: int) -> float:
+        offset = (center_x - (image_width / 2.0)) / (image_width / 2.0)
+        return float(np.clip(offset, -1.0, 1.0))
+
+    def _band_observations(self, line_mask: np.ndarray, image_width: int) -> list[BandObservation]:
+        observations: list[BandObservation] = []
+        band_centers = self._scan_band_centers(line_mask.shape[0], self.config.scan_band_count)
         for band_y in band_centers:
-            half = max(1, cfg.scan_band_height // 2)
+            half = max(1, self.config.scan_band_height // 2)
             band_top = max(0, band_y - half)
             band_bottom = min(line_mask.shape[0], band_y + half)
             if band_bottom <= band_top:
                 continue
             band = line_mask[band_top:band_bottom, :]
-            components = self._line_components(band, w)
-            center = self._center_from_components(components, w, lane_width)
-            if center is None:
+            components = tuple(self._line_components(band, image_width))
+            if not components:
                 continue
             y_weight = 1.0 + 1.5 * (band_y / max(1, line_mask.shape[0] - 1))
-            confidence = center[1] if center[1] is not None else 0.5
-            center_votes.append((center[0], y_weight * max(0.25, confidence)))
-
-        if len(center_votes) < cfg.min_valid_bands:
-            return None
-
-        return self._weighted_median(center_votes)
+            observations.append(BandObservation(y=band_y, weight=y_weight, components=components))
+        return observations
 
     def _road_mask(self, roi: np.ndarray) -> np.ndarray:
         cfg = self.config
@@ -215,50 +553,6 @@ class LaneDetector:
         weights = projection[start : end + 1]
         center = float(np.average(xs, weights=weights))
         components.append(LineComponent(center=center, pixels=pixels, width=width))
-
-    def _center_from_components(
-        self,
-        components: list[LineComponent],
-        image_width: int,
-        lane_width: float,
-    ) -> tuple[float, float | None] | None:
-        cfg = self.config
-        if not components:
-            return None
-
-        components = sorted(components, key=lambda item: item.center)
-        image_center = image_width / 2.0
-        min_width = image_width * cfg.lane_width_min_ratio
-        max_width = image_width * cfg.lane_width_max_ratio
-        best_pair: tuple[float, float] | None = None
-        best_score = float("inf")
-
-        for left_idx in range(len(components)):
-            for right_idx in range(left_idx + 1, len(components)):
-                left_component = components[left_idx]
-                right_component = components[right_idx]
-                left = left_component.center
-                right = right_component.center
-                width = right - left
-                if width < min_width or width > max_width:
-                    continue
-                center = (left + right) / 2.0
-                support = min(1.0, (left_component.pixels + right_component.pixels) / 400.0)
-                score = abs(center - image_center) + 0.25 * abs(width - lane_width) - 35.0 * support
-                if score < best_score:
-                    best_score = score
-                    best_pair = (center, 1.0)
-
-        if best_pair is not None:
-            return best_pair
-
-        best_component = max(components, key=lambda item: item.pixels)
-        if best_component.center < image_center:
-            center = best_component.center + lane_width / 2.0
-        else:
-            center = best_component.center - lane_width / 2.0
-        confidence = min(0.8, best_component.pixels / 220.0)
-        return (float(np.clip(center, 0.0, image_width - 1.0)), confidence)
 
     @staticmethod
     def _weighted_median(values: list[tuple[float, float]]) -> float:

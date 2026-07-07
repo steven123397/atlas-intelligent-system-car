@@ -269,17 +269,20 @@ abs(error) >  0.25 -> T <reduced_speed> <limited_angle>
 黑色赛道地毯支撑区
   -> 地毯附近白色边沿线提取
   -> 扫描带候选线段过滤
-  -> 双线/单线中心估计
-  -> 连续帧中心平滑和最大跳变限制
+  -> 双线优先中心估计
+  -> 单线 left/right 身份记忆
+  -> 底部扫描带锚点判断
+  -> 中心连续性约束和短时 coast
 ```
 
-这样可以降低灰白大理石地面、墙面、衣物/鞋手等杂物对循迹的干扰。后续现场仍需继续调 ROI、地毯阈值、扫描带、线宽和中心平滑参数。
+这样可以降低灰白大理石地面、墙面、衣物/鞋手等杂物对循迹的干扰，也避免只剩单线时每帧重新猜左右线导致车道中心跳到反方向。`LaneDetector` 当前会输出 `DOUBLE`、`SINGLE_LEFT`、`SINGLE_RIGHT`、`COAST`、`LOST`，并把 `lane_confidence`、`lane_identity`、`lane_reason` 写入运行状态和 JSONL 日志。后续现场仍需继续调 ROI、地毯阈值、扫描带、线宽、身份阈值和中心平滑参数。
 
 控制层已同步加入循迹专用保护：
 
 ```text
 lane_offset
   -> 控制层误差低通和单帧最大跳变限制
+  -> 单线/低置信度/coast 自动降速并限制转角
   -> PD 转角计算
   -> 速度/角度输出限变
   -> 小角度死区归零
@@ -366,6 +369,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 线在中间时输出 `T 500 0` 或接近值。
 - 线偏右时输出正角度 `T speed angle`。
 - 线偏左时输出负角度 `T speed angle`。
+- 双线可靠时 `lane_mode=DOUBLE`，单线可靠时保持 `SINGLE_LEFT` 或 `SINGLE_RIGHT` 身份。
+- 单线、低置信度或 `COAST` 时应降速并限制转角。
 - 红灯稳定时输出 `S`。
 - 黄灯稳定时降速。
 - 绿灯稳定时正常速度。

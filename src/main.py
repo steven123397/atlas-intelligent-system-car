@@ -77,13 +77,20 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "large_error_strafe_delay": 0.4,
         "line_lost_search_speed": 250,
         "line_lost_search_angle": 18,
-        "line_lost_timeout": 1.0,
+        "line_lost_timeout": 0.35,
         "unknown_timeout": 1.0,
         "error_filter_alpha": 0.45,
         "max_error_step": 0.12,
         "angle_deadband": 2,
         "angle_rate_limit": 12,
         "speed_rate_limit": 80,
+        "low_confidence_threshold": 0.6,
+        "single_lane_speed_scale": 0.65,
+        "single_lane_angle_scale": 0.65,
+        "coast_speed_scale": 0.45,
+        "coast_angle_scale": 0.45,
+        "low_confidence_speed_scale": 0.75,
+        "low_confidence_angle_scale": 0.75,
         "frame_stale_timeout": 0.5,
         "perception_stale_timeout": 0.5,
         "send_interval": 0.1,
@@ -279,6 +286,13 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         angle_deadband=int(control.get("angle_deadband", 2)),
         angle_rate_limit=int(control.get("angle_rate_limit", 12)),
         speed_rate_limit=int(control.get("speed_rate_limit", 80)),
+        low_confidence_threshold=float(control.get("low_confidence_threshold", 0.6)),
+        single_lane_speed_scale=float(control.get("single_lane_speed_scale", 0.65)),
+        single_lane_angle_scale=float(control.get("single_lane_angle_scale", 0.65)),
+        coast_speed_scale=float(control.get("coast_speed_scale", 0.45)),
+        coast_angle_scale=float(control.get("coast_angle_scale", 0.45)),
+        low_confidence_speed_scale=float(control.get("low_confidence_speed_scale", 0.75)),
+        low_confidence_angle_scale=float(control.get("low_confidence_angle_scale", 0.75)),
     )
 
 
@@ -680,13 +694,18 @@ def main() -> int:
             traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
             lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
-            lane_offset = lane.detect(frame_packet.image)
+            lane_result = lane.detect_state(frame_packet.image)
+            lane_offset = lane_result.offset
             state = state_estimator.update(
                 frame=frame_packet,
                 detection=detection_snapshot,
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
                 image_width=int(frame_packet.image.shape[1]),
+                lane_confidence=lane_result.confidence,
+                lane_mode=lane_result.mode,
+                lane_identity=lane_result.lane_identity,
+                lane_reason=lane_result.reason,
                 lead_car_state=lead_car_state,
             )
             motion = decision.decide(state)
@@ -716,6 +735,10 @@ def main() -> int:
                     traffic_stable=traffic_state,
                     lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
                     line_valid=lane_offset is not None,
+                    lane_confidence=round(float(lane_result.confidence), 6),
+                    lane_mode=lane_result.mode,
+                    lane_identity=lane_result.lane_identity,
+                    lane_reason=lane_result.reason,
                     lead_car_present=lead_car_state.present,
                     lead_car_offset=(
                         None
@@ -735,11 +758,13 @@ def main() -> int:
                 )
             )
             logger.info(
-                "frame=%d det=%d traffic=%s lane=%s mode=%s TX=%s status=%s RX=%s fps=%.1f",
+                "frame=%d det=%d traffic=%s lane=%s lane_mode=%s lane_conf=%.2f mode=%s TX=%s status=%s RX=%s fps=%.1f",
                 frame_count,
                 detection_snapshot.count,
                 traffic_state,
                 "None" if lane_offset is None else f"{lane_offset:.2f}",
+                lane_result.mode,
+                lane_result.confidence,
                 motion.mode,
                 text,
                 tx_status,

@@ -38,6 +38,13 @@ class TrackingConfig:
     angle_deadband: int = 2
     angle_rate_limit: int = 12
     speed_rate_limit: int = 80
+    low_confidence_threshold: float = 0.6
+    single_lane_speed_scale: float = 0.65
+    single_lane_angle_scale: float = 0.65
+    coast_speed_scale: float = 0.45
+    coast_angle_scale: float = 0.45
+    low_confidence_speed_scale: float = 0.75
+    low_confidence_angle_scale: float = 0.75
 
 
 class TrackingController:
@@ -74,6 +81,8 @@ class TrackingController:
         confidence: float = 0.0,
         now: float | None = None,
         line_error: float | None = None,
+        lane_confidence: float = 1.0,
+        lane_mode: str = "UNKNOWN",
         frame_ok: bool = True,
         comm_error: bool = False,
     ) -> MotionCommand:
@@ -94,12 +103,31 @@ class TrackingController:
         error = self._smooth_error(raw_error)
         self.line_lost_since = None
         base_speed = self._base_speed_for_traffic(traffic)
+        speed_scale, angle_scale, quality_reason = self._lane_quality_scales(lane_mode, lane_confidence)
+        reason = quality_reason or "tracking"
 
         if abs(error) > self.config.large_error_threshold:
-            return self._large_error_command(error, traffic, base_speed, now)
+            return self._large_error_command(
+                error,
+                traffic,
+                base_speed,
+                now,
+                speed_scale=speed_scale,
+                angle_scale=angle_scale,
+                allow_strafe=quality_reason == "",
+                reason_prefix=reason,
+            )
 
         self.large_error_since = None
-        return self._track_turn_command(error, traffic, base_speed, "tracking", now)
+        return self._track_turn_command(
+            error,
+            traffic,
+            base_speed,
+            reason,
+            now,
+            speed_scale=speed_scale,
+            angle_scale=angle_scale,
+        )
 
     def _smooth_error(self, raw_error: float) -> float:
         cfg = self.config
@@ -124,12 +152,17 @@ class TrackingController:
         traffic: str,
         base_speed: int,
         now: float,
+        *,
+        speed_scale: float = 1.0,
+        angle_scale: float = 1.0,
+        allow_strafe: bool = True,
+        reason_prefix: str = "tracking",
     ) -> MotionCommand:
         cfg = self.config
         if self.large_error_since is None:
             self.large_error_since = now
 
-        if cfg.use_strafe_for_large_error and now - self.large_error_since >= cfg.large_error_strafe_delay:
+        if allow_strafe and cfg.use_strafe_for_large_error and now - self.large_error_since >= cfg.large_error_strafe_delay:
             self._remember_error(error, now)
             self._remember_output(cfg.strafe_speed, 0)
             if error > 0:
@@ -150,8 +183,18 @@ class TrackingController:
                 error=error,
             )
 
-        reason = "large_error_turn_right" if error > 0 else "large_error_turn_left"
-        return self._track_turn_command(error, traffic, base_speed, reason, now, force_angle_limit=True)
+        direction = "right" if error > 0 else "left"
+        reason = f"{reason_prefix}_large_error_turn_{direction}"
+        return self._track_turn_command(
+            error,
+            traffic,
+            base_speed,
+            reason,
+            now,
+            force_angle_limit=True,
+            speed_scale=speed_scale,
+            angle_scale=angle_scale,
+        )
 
     def _track_turn_command(
         self,
@@ -162,13 +205,16 @@ class TrackingController:
         now: float,
         *,
         force_angle_limit: bool = False,
+        speed_scale: float = 1.0,
+        angle_scale: float = 1.0,
     ) -> MotionCommand:
         cfg = self.config
         angle = self._pd_angle(error, now)
         if force_angle_limit:
             angle = cfg.angle_limit if error > 0 else -cfg.angle_limit
+        angle *= float(clamp(angle_scale, 0.0, 1.0))
 
-        speed = base_speed * (1.0 - self.config.slow_ratio * abs(error))
+        speed = base_speed * float(clamp(speed_scale, 0.0, 1.0)) * (1.0 - self.config.slow_ratio * abs(error))
         speed = int(round(clamp(speed, cfg.min_speed, cfg.speed_max)))
         speed = int(clamp(speed, cfg.speed_min, cfg.speed_max))
         angle_int = int(round(clamp(angle, -cfg.angle_limit, cfg.angle_limit)))
@@ -183,6 +229,31 @@ class TrackingController:
             command=f"T {speed} {angle_int}",
             error=error,
         )
+
+    def _lane_quality_scales(self, lane_mode: str, lane_confidence: float) -> tuple[float, float, str]:
+        mode = (lane_mode or "").upper()
+        confidence = float(clamp(lane_confidence, 0.0, 1.0))
+        cfg = self.config
+        speed_scale = 1.0
+        angle_scale = 1.0
+        reason = ""
+
+        if mode == "COAST":
+            speed_scale = min(speed_scale, cfg.coast_speed_scale)
+            angle_scale = min(angle_scale, cfg.coast_angle_scale)
+            reason = "lane_coast"
+        elif mode.startswith("SINGLE"):
+            speed_scale = min(speed_scale, cfg.single_lane_speed_scale)
+            angle_scale = min(angle_scale, cfg.single_lane_angle_scale)
+            reason = "single_lane"
+
+        if confidence < cfg.low_confidence_threshold:
+            speed_scale = min(speed_scale, cfg.low_confidence_speed_scale)
+            angle_scale = min(angle_scale, cfg.low_confidence_angle_scale)
+            if not reason:
+                reason = "low_confidence_lane"
+
+        return speed_scale, angle_scale, reason
 
     def _effective_traffic(self, traffic_state: str, now: float) -> str:
         traffic = (traffic_state or UNKNOWN).upper()

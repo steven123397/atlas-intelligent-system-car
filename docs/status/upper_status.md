@@ -127,6 +127,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-07 本机按最新下位机文档复核：`compileall`、`local_dry_run.ps1 -Mode smoke`、dry-run `serial-test`、dry-run `motion-test`、单条 `--send "V 0 0 0"` 均已通过；`motion-test` 现在包含 `V` 向量运动测试和 `DISARM/MODE SAFE` 收尾。
 - 2026-07-07 循迹算法升级：`LaneDetector` 先分割黑色赛道地毯支撑区，再只在地毯附近提取白色边沿线；加入候选线宽/边缘碎片过滤、双线间距约束和连续帧中心平滑，降低大理石地面、墙面、衣物/鞋手等杂物对 `lane_offset` 的影响。使用 `training/captures/20260707_capture/photos/` 下 117 张实采图回归，117 张均输出有效 `lane_offset`，连续帧范围约 `[-0.222, +0.128]`；用户给出的 `_0096.jpg` 主程序 image dry-run 输出 `lane_offset=-0.010864`、`T 250 0`。
 - 2026-07-07 循迹控制/串口策略升级：`TrackingController` 增加 `lane_offset` 误差低通、单帧跳变限制、速度/角度输出限变、小角度死区和 `line lost` 低速 `T` 搜索；大偏差默认仍走 `T <speed> <angle>`，仅在配置打开后才允许持续大偏差转 `SL/SR`。`ControlTick` 增加循迹 `T` 命令小变化合并和 keepalive 周期刷新，停车 `S` 保持优先；`Stm32Serial`/`DryRunComm` 增加串口命令去多余空格、转大写、空命令/非 ASCII 拒绝。验证通过：`compileall`、控制/串口行为断言、用户 `_0096.jpg` image dry-run、`local_dry_run.ps1 -Mode smoke`、dry-run `serial-test`、dry-run `motion-test`。
+- OpenCV 循迹升级分支新增有状态车道跟踪：`LaneDetector` 输出 `DOUBLE`、`SINGLE_LEFT`、`SINGLE_RIGHT`、`COAST`、`LOST`，双线优先更新左右线身份，单线依靠历史身份和底部锚点推车道中心，身份不明或中心跳变过大时短时 `COAST`，随后转入丢线。运行日志新增 `lane_confidence`、`lane_mode`、`lane_identity`、`lane_reason`，控制层对单线和 coast 自动降速、限制转角。
+- OpenCV 循迹升级分支本地验证：`compileall`、`source none` dry-run smoke、dry-run `serial-test`、dry-run `motion-test`、`training/captures/20260707_capture/photos` 前 12 帧 image dry-run 均通过。117 张顺序实拍图回归保持 117/117 有效输出，模式分布为 `DOUBLE=108`、`SINGLE_LEFT=5`、`SINGLE_RIGHT=3`、`COAST=1`，相邻有效 `lane_offset` 最大跳变约 `0.146`；旧版同组最大跳变约 `0.242`。合成测试验证双线后只剩左/右单线时身份保持，连续空白前三帧 `COAST`，第四帧 `LOST`。
 
 ## 5. 当前风险
 
@@ -140,7 +142,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | RC 心跳保活 | 已补强 | 正常运行启动独立 `HB` 心跳线程，默认每 200ms 保活，避免视觉推理间隔触发 500ms failsafe。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
-| 循迹算法与控制 | 已升级，待现场复测 | 视觉侧已针对黑色地毯、白色边沿线、灰白大理石地面和局部杂物做过滤；控制/串口侧已补误差滤波、输出限变、`T` 命令节流和安全停车优先；仍需在真实车速、相机角度和障碍物遮挡下复测参数。 |
+| 循迹算法与控制 | OpenCV 分支已升级，待现场复测 | 视觉侧已加入双线优先、单线身份记忆、底部锚点、中心连续性约束和短时 coast；控制侧会按 `lane_mode`/`lane_confidence` 降速限角；仍需在真实车速、相机角度、急弯和障碍物遮挡下复测参数。 |
 | Worker 运行模式 | 基础设施已建，未默认启用 | 当前默认仍是顺序主循环；只有现场确认阻塞或旧帧堆积后再切换。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
 | 计划文档 | 已补充 | `docs/plan/control_implementation_plan.md` 和 `docs/plan/runtime_pipeline_implementation_plan.md` 可直接指导上位机 agent 开工。 |
@@ -149,7 +151,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 1. 补充红绿灯训练素材并重新训练/转换新版模型，重点提高 `traffic_light` 检测召回率和置信度。
 2. 补充包含 `lead_car` 的跟车/前车检测模型，并更新 labels 与 `config.yaml` 的 `class_num`。
-3. 用更多真实赛道视频复测升级后的 `LaneDetector` 和循迹控制参数，重点观察大理石边界、鞋/手/衣物遮挡、障碍物遮挡、急弯处的 `lane_offset` 连续性，以及 `T` 命令速度/角度变化是否足够平顺。
+3. 用更多真实赛道视频复测升级后的 `LaneDetector` 和循迹控制参数，重点观察单线身份是否稳定、`COAST` 是否只短时触发、急弯处 `lane_offset` 连续性，以及 `T` 命令速度/角度变化是否足够平顺。
 4. STM32 上电并确认串口后，先运行 serial-test，再考虑低速闭环测试。
 5. 在出现摄像头读取、推理或保存图片阻塞时，再启用 `src/runtime/` 的 Worker/有界队列基础设施。
 6. 持续收集 dry-run、camera 和现场闭环日志用于实验报告。

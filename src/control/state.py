@@ -63,6 +63,10 @@ class PerceptionState:
     perception_age_ms: int = 0
     lane_valid: bool = False
     lane_offset: Optional[float] = None
+    lane_confidence: float = 0.0
+    lane_mode: str = "UNKNOWN"
+    lane_identity: str = "UNKNOWN"
+    lane_reason: str = ""
     traffic_light: str = "UNKNOWN"
     traffic_confidence: float = 0.0
     obstacle_state: str = "NONE"

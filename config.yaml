@@ -36,10 +36,17 @@ control:
   large_error_threshold: 0.25
   strafe_speed: 300
   line_lost_search_speed: 250
-  line_lost_timeout: 1.0
+  line_lost_timeout: 0.35
   unknown_timeout: 1.0
   send_interval: 0.1
   red_stop_interval: 0.3
+  low_confidence_threshold: 0.6
+  single_lane_speed_scale: 0.65
+  single_lane_angle_scale: 0.65
+  coast_speed_scale: 0.45
+  coast_angle_scale: 0.45
+  low_confidence_speed_scale: 0.75
+  low_confidence_angle_scale: 0.75
   follow_enabled: true
   follow_near_speed: 250
   follow_mid_speed: 320
