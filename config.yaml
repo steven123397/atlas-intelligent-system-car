@@ -82,6 +82,7 @@ serial:
   baudrate: 115200
   read_timeout: 0.1
   min_send_interval: 0.05
+  heartbeat_interval: 0.2
   motion_test_delay: 0.3
   motion_mode: RC
   startup_test: true

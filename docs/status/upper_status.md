@@ -122,6 +122,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 上述摄像头和红灯验证均使用 `--comm dry-run`，未连接或控制 STM32。
 - 2026-07-07 上车最终检查：摄像头枚举为 `/dev/video0`，STM32 通过 CH340 枚举为 `/dev/ttyUSB0`；`/dev/ttyACM0` 不响应当前协议。摄像头当时未对准赛道或红绿灯，因此只验证采集、推理和 dry-run 控制链路，不评估循迹/红绿灯效果。
 - 已在串口进入 `MODE RC`/`ARM` 前增加检测器预热，避免首次 OM 推理冷启动超过下位机 500ms failsafe 窗口。
+- 2026-07-07 循迹上车试跑：赛道对准后 dry-run 30 帧稳定输出 `T 250 0`，`lane_offset` 约 `-0.006`，无红灯误判。首次真串口试跑因 500ms failsafe 在第一条 `T` 被拦截，随后增加独立 `HB` 心跳线程和串口发送锁；修复后真串口 10 帧短跑通过，输出 `T 250 -1/-2`，最后 `S` + `DISARM` 正常。
 
 ## 5. 当前风险
 
@@ -132,6 +133,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | 跟车模型 | 缺失 | 工程链路已接 `lead_car`，但当前部署模型 labels 只有 `traffic_light`，不会输出 `lead_car`。 |
 | STM32 实机串口 | 安全握手通过 | 当前车上设备为 `/dev/ttyUSB0`，`PING/ST/S` 和 `MODE RC/ARM/HB/S/DISARM` 已通过；尚未发运动命令。 |
 | STM32 新安全流程 | dry-run 已适配 | 正常运行使用 `MODE RC` + `ARM` + `HB`；实机仍需在 STM32 上电后验证返回格式和 500ms failsafe 行为。 |
+| RC 心跳保活 | 已补强 | 正常运行启动独立 `HB` 心跳线程，默认每 200ms 保活，避免视觉推理间隔触发 500ms failsafe。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
 | 循迹算法 | 原型级 | 当前 `LaneDetector` 仍较粗，需要现场调参。 |

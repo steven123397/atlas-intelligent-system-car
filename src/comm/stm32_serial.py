@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import select
+import threading
 import time
 from dataclasses import dataclass
 
@@ -36,6 +37,7 @@ class Stm32Serial:
         self.fd: int | None = None
         self._rx_buffer = bytearray()
         self._last_send_time = 0.0
+        self._io_lock = threading.Lock()
 
     def open(self) -> None:
         if termios is None:
@@ -55,6 +57,10 @@ class Stm32Serial:
         termios.tcflush(self.fd, termios.TCIOFLUSH)
 
     def send_line(self, command: str) -> SerialResult:
+        with self._io_lock:
+            return self._send_line_locked(command)
+
+    def _send_line_locked(self, command: str) -> SerialResult:
         if self.fd is None:
             raise RuntimeError("serial port is not open")
         self._wait_for_send_slot()

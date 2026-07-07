@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 
@@ -23,11 +24,16 @@ class DryRunComm:
         self.failsafe = False
         self.default_speed = 500
         self.hb_seq = 0
+        self._io_lock = threading.Lock()
 
     def open(self) -> None:
         print("[dry-run] open")
 
     def send_line(self, command: str) -> CommResult:
+        with self._io_lock:
+            return self._send_line_locked(command)
+
+    def _send_line_locked(self, command: str) -> CommResult:
         self._wait_for_send_slot()
         text = command.strip()
         print(f"[dry-run] TX: {text}")

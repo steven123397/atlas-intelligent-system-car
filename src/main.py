@@ -5,6 +5,7 @@ import copy
 import os
 import signal
 import sys
+import threading
 import time
 from typing import Any, Dict
 
@@ -123,6 +124,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "baudrate": 115200,
         "read_timeout": 0.1,
         "min_send_interval": 0.05,
+        "heartbeat_interval": 0.2,
         "motion_test_delay": 0.3,
         "motion_mode": "RC",
         "startup_test": True,
@@ -323,6 +325,61 @@ def send_and_log(comm, logger, command: str, label: str):
     return result
 
 
+class HeartbeatSender:
+    def __init__(self, comm, logger, interval: float = 0.2, start_seq: int = 2):
+        self.comm = comm
+        self.logger = logger
+        self.interval = max(0.05, float(interval))
+        self.seq = int(start_seq)
+        self.failed = False
+        self.error = ""
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="stm32-heartbeat", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=self.interval + 0.5)
+            self._thread = None
+
+    def _run(self) -> None:
+        while not self._stop_event.wait(self.interval):
+            command = f"HB {self.seq}"
+            try:
+                result = self.comm.send_line(command)
+            except Exception as exc:
+                self.failed = True
+                self.error = str(exc)
+                self.logger.warning("heartbeat failed: %s", exc)
+                return
+            if is_unsafe_serial_status(result.status):
+                self.failed = True
+                self.error = result.line or result.status
+                self.logger.warning("heartbeat TX=%s status=%s RX=%s", command, result.status, result.line)
+                return
+            self.logger.debug("heartbeat TX=%s status=%s RX=%s", command, result.status, result.line)
+            self.seq += 1
+
+
+def start_heartbeat_if_needed(comm, logger, cfg: Dict[str, Any]) -> HeartbeatSender | None:
+    serial_cfg = cfg["serial"]
+    motion_mode = str(serial_cfg.get("motion_mode", "RC")).strip().upper()
+    if motion_mode != "RC":
+        return None
+    interval = float(serial_cfg.get("heartbeat_interval", 0.2))
+    if interval <= 0:
+        return None
+    heartbeat = HeartbeatSender(comm, logger, interval=interval)
+    heartbeat.start()
+    return heartbeat
+
+
 def enter_test_mode(comm, logger) -> bool:
     result = send_and_log(comm, logger, "MODE TEST", "motion-init")
     return result.ok
@@ -481,6 +538,7 @@ def main() -> int:
     detector = None
     source = None
     comm_open = False
+    heartbeat = None
 
     max_frames = int(cfg["runtime"]["max_frames"] or 0)
     frame_count = 0
@@ -518,8 +576,12 @@ def main() -> int:
         comm_open = True
         if not enter_serial_mode_if_needed(comm, logger, cfg):
             return 1
+        heartbeat = start_heartbeat_if_needed(comm, logger, cfg)
 
         while not stop_requested:
+            if heartbeat is not None and heartbeat.failed:
+                logger.warning("heartbeat failure, entering safe stop: %s", heartbeat.error)
+                return 1
             ok, frame = source.read()
             if not ok or frame is None:
                 t0 = time.time()
@@ -646,6 +708,9 @@ def main() -> int:
             frame_count += 1
             if max_frames and frame_count >= max_frames:
                 break
+            if heartbeat is not None and heartbeat.failed:
+                logger.warning("heartbeat failure, entering safe stop: %s", heartbeat.error)
+                return 1
     except KeyboardInterrupt:
         logger.warning("keyboard interrupt, entering safe stop")
         if comm_open:
@@ -658,6 +723,8 @@ def main() -> int:
         return 1
     finally:
         if comm_open:
+            if heartbeat is not None:
+                heartbeat.stop()
             send_safe_stop(comm, logger, "exit")
             leave_serial_mode_if_needed(comm, logger, cfg)
         if source is not None:
