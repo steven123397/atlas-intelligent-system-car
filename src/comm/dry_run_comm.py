@@ -36,7 +36,7 @@ class DryRunComm:
 
     def send_line(self, command: str) -> CommResult:
         with self._io_lock:
-            return self._send_line_locked(command)
+            return self._send_line_locked(self._normalize_command(command))
 
     def _send_line_locked(self, command: str) -> CommResult:
         self._wait_for_send_slot()
@@ -121,6 +121,17 @@ class DryRunComm:
         remaining = self.min_send_interval - elapsed
         if remaining > 0:
             time.sleep(remaining)
+
+    @staticmethod
+    def _normalize_command(command: str) -> str:
+        text = " ".join(command.strip().split())
+        if not text:
+            raise ValueError("empty serial command")
+        try:
+            text.encode("ascii")
+        except UnicodeEncodeError as exc:
+            raise ValueError(f"non-ascii serial command: {command!r}") from exc
+        return text.upper()
 
     def _handle_mode(self, parts: list[str]) -> CommResult:
         if len(parts) == 1:

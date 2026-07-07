@@ -23,7 +23,8 @@ class MotionCommand:
     def to_stm32(self, max_speed_int: int = 800, max_turn_angle: int = 45, lane_deadband: float = 0.08) -> str:
         if self.command:
             return self.command
-        if self.mode in {"error", "stop_red", "idle"} or self.traffic_light == "RED":
+        mode = (self.mode or "").lower()
+        if mode in {"error", "error_stop", "stop_red", "red_stop", "idle"} or self.traffic_light == "RED":
             return "S"
 
         if self.speed <= 1.0:
@@ -32,11 +33,11 @@ class MotionCommand:
             speed_int = int(round(self.speed))
         speed_int = int(clamp(speed_int, 0, max_speed_int))
 
-        if self.mode == "avoid" and abs(self.strafe) > lane_deadband:
+        if mode == "avoid" and abs(self.strafe) > lane_deadband:
             strafe_speed = max(1, int(round(abs(self.strafe) * max_speed_int)))
             return f"{'SR' if self.strafe > 0 else 'SL'} {strafe_speed}"
 
-        if self.mode in {"lane", "go_green", "follow", "track", "yellow_slow", "green_go", "unknown_slow"}:
+        if mode in {"lane", "go_green", "follow", "track", "yellow_slow", "green_go", "unknown_slow", "line_lost"}:
             if speed_int <= 0:
                 return "S"
             if self.angle:

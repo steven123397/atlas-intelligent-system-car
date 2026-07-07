@@ -58,7 +58,7 @@ class Stm32Serial:
 
     def send_line(self, command: str) -> SerialResult:
         with self._io_lock:
-            return self._send_line_locked(command)
+            return self._send_line_locked(self._normalize_command(command))
 
     def _send_line_locked(self, command: str) -> SerialResult:
         if self.fd is None:
@@ -76,6 +76,17 @@ class Stm32Serial:
         if text.startswith("ERR"):
             return SerialResult("ERR", text)
         return SerialResult("UNKNOWN", text)
+
+    @staticmethod
+    def _normalize_command(command: str) -> str:
+        text = " ".join(command.strip().split())
+        if not text:
+            raise ValueError("empty serial command")
+        try:
+            text.encode("ascii")
+        except UnicodeEncodeError as exc:
+            raise ValueError(f"non-ascii serial command: {command!r}") from exc
+        return text.upper()
 
     def _wait_for_send_slot(self) -> None:
         if self._last_send_time <= 0:

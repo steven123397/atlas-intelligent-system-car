@@ -254,12 +254,14 @@ large_error_threshold = 0.25
 T <speed> <angle>
 ```
 
-大偏差可短时辅助：
+大偏差默认继续使用 `T` 转向闭环，避免视觉瞬时抖动时突然横移：
 
 ```text
-error > 0.25  -> SR 300
-error < -0.25 -> SL 300
+abs(error) <= 0.25 -> T <speed> <pd_angle>
+abs(error) >  0.25 -> T <reduced_speed> <limited_angle>
 ```
+
+如现场确认麦轮横移更适合赛道修正，可通过 `use_strafe_for_large_error=true` 打开持续大偏差后的 `SL/SR` 辅助；默认保持关闭。
 
 当前 `LaneDetector` 已从单纯亮度二值化升级为：
 
@@ -272,6 +274,26 @@ error < -0.25 -> SL 300
 ```
 
 这样可以降低灰白大理石地面、墙面、衣物/鞋手等杂物对循迹的干扰。后续现场仍需继续调 ROI、地毯阈值、扫描带、线宽和中心平滑参数。
+
+控制层已同步加入循迹专用保护：
+
+```text
+lane_offset
+  -> 控制层误差低通和单帧最大跳变限制
+  -> PD 转角计算
+  -> 速度/角度输出限变
+  -> 小角度死区归零
+  -> line lost 短时低速 T 搜索，超时 S
+```
+
+串口发送层已同步加入循迹节流：
+
+```text
+T 命令小幅速度/角度变化先合并
+T 命令按 lane_keepalive_interval 周期刷新
+S 停车命令保持优先发送
+串口命令统一去多余空格、转大写、拒绝空命令和非 ASCII
+```
 
 ## 6. 红黄绿灯计划
 

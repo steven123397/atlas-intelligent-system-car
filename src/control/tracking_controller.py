@@ -27,9 +27,17 @@ class TrackingConfig:
     angle_limit: int = 45
     large_error_threshold: float = 0.25
     strafe_speed: int = 300
+    use_strafe_for_large_error: bool = False
+    large_error_strafe_delay: float = 0.4
     line_lost_search_speed: int = 250
+    line_lost_search_angle: int = 18
     line_lost_timeout: float = 1.0
     unknown_timeout: float = 1.0
+    error_filter_alpha: float = 0.45
+    max_error_step: float = 0.12
+    angle_deadband: int = 2
+    angle_rate_limit: int = 12
+    speed_rate_limit: int = 80
 
 
 class TrackingController:
@@ -39,6 +47,10 @@ class TrackingController:
         self.last_error_time: float | None = None
         self.line_lost_since: float | None = None
         self.unknown_since: float | None = None
+        self.large_error_since: float | None = None
+        self.filtered_error: float | None = None
+        self.last_speed: int | None = None
+        self.last_angle: int | None = None
         self.last_traffic = UNKNOWN
 
     def reset(self) -> None:
@@ -46,6 +58,10 @@ class TrackingController:
         self.last_error_time = None
         self.line_lost_since = None
         self.unknown_since = None
+        self.large_error_since = None
+        self.filtered_error = None
+        self.last_speed = None
+        self.last_angle = None
         self.last_traffic = UNKNOWN
 
     def update(
@@ -71,46 +87,99 @@ class TrackingController:
         if traffic == RED:
             return self._stop(traffic, "red_light", "RED_STOP")
 
-        error = self._compute_error(line_valid, line_center_x, image_width, line_error)
-        if error is None:
+        raw_error = self._compute_error(line_valid, line_center_x, image_width, line_error)
+        if raw_error is None:
             return self._line_lost_command(traffic, now)
 
+        error = self._smooth_error(raw_error)
         self.line_lost_since = None
         base_speed = self._base_speed_for_traffic(traffic)
 
-        if error > self.config.large_error_threshold:
+        if abs(error) > self.config.large_error_threshold:
+            return self._large_error_command(error, traffic, base_speed, now)
+
+        self.large_error_since = None
+        return self._track_turn_command(error, traffic, base_speed, "tracking", now)
+
+    def _smooth_error(self, raw_error: float) -> float:
+        cfg = self.config
+        raw_error = float(clamp(raw_error, -1.0, 1.0))
+        if self.filtered_error is None:
+            self.filtered_error = raw_error
+            return raw_error
+
+        max_step = max(0.0, float(cfg.max_error_step))
+        delta = raw_error - self.filtered_error
+        if max_step > 0:
+            delta = float(clamp(delta, -max_step, max_step))
+            raw_error = self.filtered_error + delta
+
+        alpha = float(clamp(cfg.error_filter_alpha, 0.0, 1.0))
+        self.filtered_error = alpha * raw_error + (1.0 - alpha) * self.filtered_error
+        return float(clamp(self.filtered_error, -1.0, 1.0))
+
+    def _large_error_command(
+        self,
+        error: float,
+        traffic: str,
+        base_speed: int,
+        now: float,
+    ) -> MotionCommand:
+        cfg = self.config
+        if self.large_error_since is None:
+            self.large_error_since = now
+
+        if cfg.use_strafe_for_large_error and now - self.large_error_since >= cfg.large_error_strafe_delay:
             self._remember_error(error, now)
+            self._remember_output(cfg.strafe_speed, 0)
+            if error > 0:
+                return MotionCommand(
+                    mode="track",
+                    speed=cfg.strafe_speed,
+                    traffic_light=traffic,
+                    reason="large_error_strafe_right",
+                    command=f"SR {cfg.strafe_speed}",
+                    error=error,
+                )
             return MotionCommand(
                 mode="track",
-                speed=self.config.strafe_speed,
+                speed=cfg.strafe_speed,
                 traffic_light=traffic,
-                reason="large_error_right",
-                command=f"SR {self.config.strafe_speed}",
-                error=error,
-            )
-        if error < -self.config.large_error_threshold:
-            self._remember_error(error, now)
-            return MotionCommand(
-                mode="track",
-                speed=self.config.strafe_speed,
-                traffic_light=traffic,
-                reason="large_error_left",
-                command=f"SL {self.config.strafe_speed}",
+                reason="large_error_strafe_left",
+                command=f"SL {cfg.strafe_speed}",
                 error=error,
             )
 
+        reason = "large_error_turn_right" if error > 0 else "large_error_turn_left"
+        return self._track_turn_command(error, traffic, base_speed, reason, now, force_angle_limit=True)
+
+    def _track_turn_command(
+        self,
+        error: float,
+        traffic: str,
+        base_speed: int,
+        reason: str,
+        now: float,
+        *,
+        force_angle_limit: bool = False,
+    ) -> MotionCommand:
+        cfg = self.config
         angle = self._pd_angle(error, now)
+        if force_angle_limit:
+            angle = cfg.angle_limit if error > 0 else -cfg.angle_limit
+
         speed = base_speed * (1.0 - self.config.slow_ratio * abs(error))
-        speed = int(round(clamp(speed, self.config.min_speed, self.config.speed_max)))
-        speed = int(clamp(speed, self.config.speed_min, self.config.speed_max))
-        angle_int = int(round(clamp(angle, -self.config.angle_limit, self.config.angle_limit)))
+        speed = int(round(clamp(speed, cfg.min_speed, cfg.speed_max)))
+        speed = int(clamp(speed, cfg.speed_min, cfg.speed_max))
+        angle_int = int(round(clamp(angle, -cfg.angle_limit, cfg.angle_limit)))
+        speed, angle_int = self._shape_output(speed, angle_int)
         mode = self._mode_for_traffic(traffic)
         return MotionCommand(
             mode=mode,
             speed=speed,
             angle=angle_int,
             traffic_light=traffic,
-            reason="tracking",
+            reason=reason,
             command=f"T {speed} {angle_int}",
             error=error,
         )
@@ -152,21 +221,23 @@ class TrackingController:
         if now - self.line_lost_since > self.config.line_lost_timeout:
             return self._stop(traffic, "line_lost_timeout", "LINE_LOST")
 
+        angle = 0
         if self.last_error > 0.05:
-            command = f"SR {self.config.line_lost_search_speed}"
+            angle = self.config.line_lost_search_angle
             reason = "line_lost_search_right"
         elif self.last_error < -0.05:
-            command = f"SL {self.config.line_lost_search_speed}"
+            angle = -self.config.line_lost_search_angle
             reason = "line_lost_search_left"
         else:
-            command = f"T {self.config.line_lost_search_speed} 0"
             reason = "line_lost_search_forward"
+        speed, angle = self._shape_output(self.config.line_lost_search_speed, angle)
         return MotionCommand(
             mode="line_lost",
-            speed=self.config.line_lost_search_speed,
+            speed=speed,
+            angle=angle,
             traffic_light=traffic,
             reason=reason,
-            command=command,
+            command=f"T {speed} {angle}",
             error=self.last_error,
         )
 
@@ -184,6 +255,21 @@ class TrackingController:
         self.last_error = error
         self.last_error_time = now
 
+    def _shape_output(self, speed: int, angle: int) -> tuple[int, int]:
+        cfg = self.config
+        if abs(angle) <= cfg.angle_deadband:
+            angle = 0
+        if self.last_speed is not None:
+            speed = int(clamp(speed, self.last_speed - cfg.speed_rate_limit, self.last_speed + cfg.speed_rate_limit))
+        if self.last_angle is not None:
+            angle = int(clamp(angle, self.last_angle - cfg.angle_rate_limit, self.last_angle + cfg.angle_rate_limit))
+        self._remember_output(speed, angle)
+        return speed, angle
+
+    def _remember_output(self, speed: int, angle: int) -> None:
+        self.last_speed = int(speed)
+        self.last_angle = int(angle)
+
     def _base_speed_for_traffic(self, traffic: str) -> int:
         if traffic == YELLOW:
             return self.config.yellow_base_speed
@@ -200,6 +286,7 @@ class TrackingController:
             return "UNKNOWN_SLOW"
         return "TRACK"
 
-    @staticmethod
-    def _stop(traffic: str, reason: str, mode: str) -> MotionCommand:
+    def _stop(self, traffic: str, reason: str, mode: str) -> MotionCommand:
+        self.large_error_since = None
+        self._remember_output(0, 0)
         return MotionCommand(mode=mode, speed=0.0, traffic_light=traffic, reason=reason, command="S")

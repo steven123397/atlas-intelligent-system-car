@@ -73,13 +73,24 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "angle_limit": 45,
         "large_error_threshold": 0.25,
         "strafe_speed": 300,
+        "use_strafe_for_large_error": False,
+        "large_error_strafe_delay": 0.4,
         "line_lost_search_speed": 250,
+        "line_lost_search_angle": 18,
         "line_lost_timeout": 1.0,
         "unknown_timeout": 1.0,
+        "error_filter_alpha": 0.45,
+        "max_error_step": 0.12,
+        "angle_deadband": 2,
+        "angle_rate_limit": 12,
+        "speed_rate_limit": 80,
         "frame_stale_timeout": 0.5,
         "perception_stale_timeout": 0.5,
         "send_interval": 0.1,
         "red_stop_interval": 0.3,
+        "lane_keepalive_interval": 0.25,
+        "lane_speed_delta": 25,
+        "lane_angle_delta": 3,
         "follow_enabled": True,
         "follow_near_speed": 250,
         "follow_mid_speed": 320,
@@ -257,9 +268,17 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         angle_limit=int(control["angle_limit"]),
         large_error_threshold=float(control["large_error_threshold"]),
         strafe_speed=int(control["strafe_speed"]),
+        use_strafe_for_large_error=bool(control.get("use_strafe_for_large_error", False)),
+        large_error_strafe_delay=float(control.get("large_error_strafe_delay", 0.4)),
         line_lost_search_speed=int(control["line_lost_search_speed"]),
+        line_lost_search_angle=int(control.get("line_lost_search_angle", 18)),
         line_lost_timeout=float(control["line_lost_timeout"]),
         unknown_timeout=0.0,
+        error_filter_alpha=float(control.get("error_filter_alpha", 0.45)),
+        max_error_step=float(control.get("max_error_step", 0.12)),
+        angle_deadband=int(control.get("angle_deadband", 2)),
+        angle_rate_limit=int(control.get("angle_rate_limit", 12)),
+        speed_rate_limit=int(control.get("speed_rate_limit", 80)),
     )
 
 
@@ -278,6 +297,9 @@ def make_control_tick_config(cfg: Dict[str, Any]) -> ControlTickConfig:
     return ControlTickConfig(
         send_interval=float(control.get("send_interval", 0.1)),
         red_stop_interval=float(control.get("red_stop_interval", 0.3)),
+        lane_keepalive_interval=float(control.get("lane_keepalive_interval", 0.25)),
+        lane_speed_delta=int(control.get("lane_speed_delta", 25)),
+        lane_angle_delta=int(control.get("lane_angle_delta", 3)),
     )
 
 
