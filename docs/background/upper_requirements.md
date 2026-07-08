@@ -67,13 +67,14 @@ recommended send rate: 10..20Hz
 | `B [speed]` | 后退 | `B 300` |
 | `SL [speed]` | 左平移 | `SL 300` |
 | `SR [speed]` | 右平移 | `SR 300` |
-| `T speed angle` | 行进中转向 | `T 500 -20` |
-| `V vx vy wz` | 向量运动 | `V 400 0 -150` |
+| `T speed angle` | 兼容行进中转向 | `T 500 -20` |
+| `V vx vy wz` | 向量运动，Atlas 正常循迹主输出 | `V 400 0 -150` |
 | `S` | 停止 | `S` |
 
 重要调整：
 
-- 转向主命令使用 `T speed angle`，不要再以 `TURN speed angle` 作为主输出。
+- Atlas 正常循迹和跟车主命令使用 `V vx vy wz`，不要再以 `TURN speed angle` 或旧 `CMD,v=...` 作为主输出。
+- `T speed angle` 只作为下位机兼容命令和手动调试能力保留。
 - 停车主命令使用 `S`，不要再以 `STOP` 作为主输出。
 - 状态查询主命令使用 `ST`，不要再以 `STATUS` 作为主输出。
 
@@ -189,46 +190,67 @@ error = (line_center_x - center_x) / center_x
 
 ## 7. 循迹控制策略
 
-### 7.1 推荐方案：`T speed angle`
+### 7.1 推荐方案：`V vx 0 wz`
 
-推荐使用 PD 控制生成转向命令：
+推荐先从 `lane_offset` 生成视觉角度误差，再转换为下位机向量速度：
 
 ```text
-angle = clamp(Kp * error + Kd * (error - last_error) / dt, -45, 45)
-speed = base_speed * (1 - slow_ratio * abs(error))
+angle_error = clamp(Kp * error + Kd * (error - last_error) / dt, -60, 60)
+if abs(angle_error) < 3:
+    angle_error = 0
+wz = clamp(angle_error * 8, -400, 400)
+vy = 0
 ```
 
 推荐初值：
 
 ```text
-base_speed = 500
-min_speed = 250
-Kp = 35
-Kd = 5
-slow_ratio = 0.5
-speed clamp = 200..800
-angle clamp = -45..45
+Kp(error->deg) = 100
+Kd(error->deg) = 8
+vector Kp(deg->wz) = 8
+wz clamp = -400..400
+vx clamp = 150..450
+dead zone = 3 deg
+curve_error_threshold = 0.10
+curve_min_angle = 24
+curve_boost_full_error = 0.22
+curve_hold_time = 0.6
+curve_hold_speed = 260
+angle clamp = -60..60
+wz rate limit = 240
+```
+
+弯道入口使用渐进转向增强：
+
+```text
+if abs(error) >= curve_error_threshold:
+    boosted = curve_min_angle..angle_limit by abs(error)
+    angle_error = sign(error) * max(abs(angle_error), boosted)
+```
+
+进入弯道后短时间保持保守速度，并要求反向较大误差连续确认，避免单帧误检导致左右猛跳。
+
+`vx` 按 `abs(angle_error)` 分段：
+
+```text
+abs(angle_error) <= 5      -> vx = 340
+5  < abs(angle_error) <=15 -> vx = 300
+15 < abs(angle_error) <=30 -> vx = 240
+abs(angle_error) > 30      -> vx = 170
 ```
 
 发送示例：
 
 ```text
-T 500 0
-T 450 15
-T 450 -15
+V 340 0 0
+V 300 0 80
+V 240 0 240
+V 170 0 -320
 ```
 
-### 7.2 辅助方案：`SL/SR`
+### 7.2 暂不使用横移
 
-误差较大时可以短时使用平移命令辅助回线：
-
-| 条件 | 命令 |
-| --- | --- |
-| `error > 0.25` | `SR 300` |
-| `error < -0.25` | `SL 300` |
-| `abs(error) <= 0.25` | `T speed angle` |
-
-正常循迹以 `T` 为主，`SL/SR` 只用于大偏差快速回线。
+第一版循迹和视觉转弯固定 `vy=0`，暂不主动输出 `SL/SR` 或 `V vx vy wz` 中的横移分量。后续如果实测麦轮横移对回线更稳定，再单独打开并调参。
 
 ## 8. 红黄绿灯策略
 
@@ -303,9 +325,9 @@ SR 300
 S
 SL 300
 S
-T 300 20
+V 300 0 100
 S
-T 300 -20
+V 300 0 -100
 S
 MODE SAFE
 ```
@@ -369,9 +391,9 @@ MODE SAFE
 循迹验收：
 
 - 能根据 `line_center_x` 和 `image_width` 计算 `error`。
-- 能按 PD 参数生成 `T speed angle`。
-- 速度限制在安全范围。
-- 角度限制在 `-45..45`。
+- 能按 PD 参数生成 `angle_error`，并输出 `V vx 0 wz`。
+- `vx` 限制在安全范围。
+- `wz` 限制在 `-400..400`。
 - 红灯稳定后输出 `S`。
 - 黄灯稳定后降速循迹。
 - 绿灯稳定后正常循迹。

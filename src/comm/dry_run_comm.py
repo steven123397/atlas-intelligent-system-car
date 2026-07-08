@@ -181,7 +181,7 @@ class DryRunComm:
         if angle is None or not -MAX_TURN_ANGLE <= angle <= MAX_TURN_ANGLE:
             return CommResult("ERR", "ERR USAGE: T speed angle")
         turn = int(round(speed * angle / MAX_TURN_ANGLE))
-        self.wheels = self._clip_wheels((speed - turn, speed + turn, speed - turn, speed + turn))
+        self.wheels = self._clip_wheels((speed + turn, speed - turn, speed + turn, speed - turn))
         return self._motion_response("T")
 
     def _handle_vector(self, parts: list[str]) -> CommResult:
@@ -191,7 +191,7 @@ class DryRunComm:
         if any(value is None or not -MAX_SPEED <= value <= MAX_SPEED for value in values):
             return CommResult("ERR", "ERR USAGE: V vx vy wz")
         vx, vy, wz = (int(value) for value in values)
-        self.wheels = self._clip_wheels((vx - vy - wz, vx + vy + wz, vx + vy - wz, vx - vy + wz))
+        self.wheels = self._clip_wheels((vx + vy + wz, vx - vy - wz, vx - vy + wz, vx + vy - wz))
         return self._motion_response("V")
 
     def _handle_raw_wheels(self, parts: list[str]) -> CommResult:

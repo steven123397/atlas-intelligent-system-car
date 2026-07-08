@@ -21,6 +21,9 @@ class RuntimeLogRecord:
     lead_car_distance_level: str = "UNKNOWN"
     lead_car_confidence: float = 0.0
     behavior_mode: str = ""
+    motion_error: float | None = None
+    motion_angle: float | None = None
+    motion_wz: float | None = None
     motion_command: str = ""
     serial_tx: str = ""
     serial_status: str = ""
