@@ -26,19 +26,45 @@ control:
   base_speed: 500
   yellow_base_speed: 300
   unknown_base_speed: 250
-  min_speed: 250
-  speed_min: 200
-  speed_max: 800
-  kp: 35.0
-  kd: 5.0
-  slow_ratio: 0.5
-  angle_limit: 45
+  min_speed: 180
+  speed_min: 150
+  speed_max: 450
+  kp: 100.0
+  kd: 8.0
+  slow_ratio: 0.65
+  angle_limit: 60
   large_error_threshold: 0.25
+  curve_error_threshold: 0.10
+  curve_min_angle: 24
+  curve_boost_full_error: 0.22
+  curve_hold_time: 0.6
+  curve_hold_speed: 260
+  vector_kp: 8.0
+  wz_limit: 400
+  vx_straight: 340
+  vx_small_turn: 300
+  vx_medium_turn: 240
+  vx_large_turn: 170
+  vx_small_angle: 5
+  vx_medium_angle: 15
+  vx_large_angle: 30
+  opposite_error_threshold: 0.08
+  opposite_error_confirm_frames: 3
   strafe_speed: 300
-  line_lost_search_speed: 250
-  line_lost_timeout: 0.35
+  use_strafe_for_large_error: false
+  large_error_strafe_delay: 0.4
+  line_lost_search_speed: 180
+  line_lost_search_angle: 30
+  line_lost_wz_limit: 160
+  line_lost_timeout: 0.2
   unknown_timeout: 1.0
-  send_interval: 0.1
+  error_filter_alpha: 0.6
+  max_error_step: 0.18
+  angle_deadband: 3
+  angle_rate_limit: 40
+  wz_rate_limit: 240
+  speed_rate_limit: 80
+  send_interval: 0.05
   red_stop_interval: 0.3
   low_confidence_threshold: 0.6
   single_lane_speed_scale: 0.65
@@ -47,12 +73,19 @@ control:
   coast_angle_scale: 0.45
   low_confidence_speed_scale: 0.75
   low_confidence_angle_scale: 0.75
+  lane_keepalive_interval: 0.05
+  lane_speed_delta: 20
+  lane_angle_delta: 8
+  control_repeat_interval: 0.05
   follow_enabled: true
   follow_near_speed: 250
   follow_mid_speed: 320
   follow_far_speed: 420
   follow_unknown_speed: 250
   follow_kp: 32.0
+  follow_vector_kp: 8.0
+  follow_wz_limit: 400
+  follow_angle_deadband: 3
   follow_lane_weight: 0.65
   follow_lead_weight: 0.35
   follow_angle_limit: 35

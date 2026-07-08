@@ -15,12 +15,25 @@ class MotionCommand:
     steer: float = 0.0
     strafe: float = 0.0
     angle: float = 0.0
+    vx: Optional[float] = None
+    vy: float = 0.0
+    wz: Optional[float] = None
     traffic_light: str = "UNKNOWN"
     reason: str = ""
     command: Optional[str] = None
     error: float = 0.0
 
-    def to_stm32(self, max_speed_int: int = 800, max_turn_angle: int = 45, lane_deadband: float = 0.08) -> str:
+    def to_stm32(
+        self,
+        max_speed_int: int = 800,
+        max_turn_angle: int = 45,
+        lane_deadband: float = 0.08,
+        *,
+        use_vector_motion: bool = True,
+        vector_kp: float = 8.0,
+        vector_wz_limit: int = 400,
+        vector_dead_zone: float = 3.0,
+    ) -> str:
         if self.command:
             return self.command
         mode = (self.mode or "").lower()
@@ -40,11 +53,24 @@ class MotionCommand:
         if mode in {"lane", "go_green", "follow", "track", "yellow_slow", "green_go", "unknown_slow", "line_lost"}:
             if speed_int <= 0:
                 return "S"
-            if self.angle:
+            if self.wz is not None:
+                angle = self.wz
+            elif self.angle:
                 angle = self.angle
             else:
                 angle = clamp(self.steer, -1.0, 1.0) * max_turn_angle
             angle_int = int(round(clamp(angle, -max_turn_angle, max_turn_angle)))
+            if use_vector_motion:
+                vx = self.vx if self.vx is not None else speed_int
+                vx_int = int(round(clamp(vx, -max_speed_int, max_speed_int)))
+                vy_int = int(round(clamp(self.vy, -max_speed_int, max_speed_int)))
+                if self.wz is not None:
+                    wz = int(round(clamp(self.wz, -max_speed_int, max_speed_int)))
+                    return f"V {vx_int} {vy_int} {wz}"
+                if abs(angle_int) < vector_dead_zone:
+                    angle_int = 0
+                wz = int(round(clamp(angle_int * vector_kp, -vector_wz_limit, vector_wz_limit)))
+                return f"V {vx_int} {vy_int} {wz}"
             return f"T {speed_int} {angle_int}"
 
         return "S"

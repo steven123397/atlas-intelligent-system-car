@@ -1,6 +1,6 @@
 # Atlas 循迹红绿灯串口控制实现状态与计划
 
-更新时间：2026-07-07
+更新时间：2026-07-08
 
 本文档记录当前串口控制与循迹决策的实现状态，以及后续需要继续优化的方向。
 
@@ -15,7 +15,6 @@ F [speed]
 B [speed]
 SL [speed]
 SR [speed]
-T speed angle
 V vx vy wz
 S
 PING
@@ -42,7 +41,7 @@ HB 1
 
 | 旧输出 | 新输出 |
 | --- | --- |
-| `TURN speed angle` | `T speed angle` |
+| `TURN speed angle` | `V vx 0 wz` |
 | `STOP` | `S` |
 | `STATUS` | `ST` |
 
@@ -177,9 +176,9 @@ SR 300
 S
 SL 300
 S
-T 300 20
+V 300 0 100
 S
-T 300 -20
+V 300 0 -100
 S
 V 300 0 0
 S
@@ -229,44 +228,57 @@ PerceptionState:
 lane_offset = (line_center_x - image_width / 2) / (image_width / 2)
 ```
 
-PD 控制：
+PD 控制先生成视觉角度误差，再转为 `V` 向量命令：
 
 ```text
-angle = clamp(Kp * lane_offset + Kd * d_error, -45, 45)
-speed = base_speed * (1 - slow_ratio * abs(lane_offset))
-speed = clamp(speed, 200, 800)
+angle_error = clamp(Kp * lane_offset + Kd * d_error, -60, 60)
+if abs(angle_error) < 3:
+  angle_error = 0
+wz = clamp(angle_error * 8, -400, 400)
+vy = 0
 ```
 
 默认参数：
 
 ```text
-base_speed = 500
-min_speed = 250
-Kp = 35
-Kd = 5
-slow_ratio = 0.5
+vx_straight = 340
+vx_small_turn = 300
+vx_medium_turn = 240
+vx_large_turn = 170
+Kp = 100
+Kd = 8
 large_error_threshold = 0.25
+curve_error_threshold = 0.10
+curve_min_angle = 24
+curve_boost_full_error = 0.22
+curve_hold_time = 0.6
+curve_hold_speed = 260
+angle_limit = 60
+wz_limit = 400
+wz_rate_limit = 240
 ```
 
 主输出：
 
 ```text
-T <speed> <angle>
+V <vx> 0 <wz>
 ```
 
-大偏差默认继续使用 `T` 转向闭环，避免视觉瞬时抖动时突然横移：
+大偏差默认继续使用 `V vx 0 wz` 转向闭环，避免视觉瞬时抖动时突然横移：
 
 ```text
-abs(error) <= 0.25 -> T <speed> <pd_angle>
-abs(error) >  0.25 -> T <reduced_speed> <limited_angle>
+abs(error) <= 0.25 -> V <vx_by_angle> 0 <wz>
+abs(error) >  0.25 -> V 170 0 <limited_wz>
 ```
+
+现场弯道实测发现 `lane_offset` 在 `0.10..0.20` 时已经需要明显转向，单纯 PD 输出十几度不足以入弯；但固定 40 度又会让中等误差过猛，且误判地面边缘时风险较高。因此正常循迹会在 `abs(error) >= curve_error_threshold` 时从 `curve_min_angle` 开始渐进增强，到 `curve_boost_full_error` 时接近 `angle_limit`，再映射到 `wz`。进入弯道后保持短时间限速，反向误差需要连续确认，避免单帧左右翻转直接把车带出赛道。
 
 如现场确认麦轮横移更适合赛道修正，可通过 `use_strafe_for_large_error=true` 打开持续大偏差后的 `SL/SR` 辅助；默认保持关闭。
 
 当前 `LaneDetector` 已从单纯亮度二值化升级为：
 
 ```text
-黑色赛道地毯支撑区
+黑色赛道地毯支撑区，且 ROI 底部必须有足够黑色赛道
   -> 地毯附近白色边沿线提取
   -> 扫描带候选线段过滤
   -> 双线优先中心估计
@@ -282,18 +294,19 @@ abs(error) >  0.25 -> T <reduced_speed> <limited_angle>
 ```text
 lane_offset
   -> 控制层误差低通和单帧最大跳变限制
-  -> 单线/低置信度/coast 自动降速并限制转角
-  -> PD 转角计算
-  -> 速度/角度输出限变
+  -> 单线/低置信度/coast 自动降速并限制 angle_error/wz
+  -> PD angle_error 计算
+  -> angle_error 转 wz
+  -> vx/wz 输出限变
   -> 小角度死区归零
-  -> line lost 短时低速 T 搜索，超时 S
+  -> line lost 短时低速 V 直行，超时 S
 ```
 
 串口发送层已同步加入循迹节流：
 
 ```text
-T 命令小幅速度/角度变化先合并
-T 命令按 lane_keepalive_interval 周期刷新
+V 命令小幅 vx/vy/wz 变化先合并
+V 命令按 lane_keepalive_interval 周期刷新，并由 control_repeat_interval 线程固定频率重发
 S 停车命令保持优先发送
 串口命令统一去多余空格、转大写、拒绝空命令和非 ASCII
 ```
@@ -366,11 +379,11 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 闭环验收：
 
-- 线在中间时输出 `T 500 0` 或接近值。
-- 线偏右时输出正角度 `T speed angle`。
-- 线偏左时输出负角度 `T speed angle`。
+- 线在中间时输出 `V 340 0 0` 或接近值。
+- 线偏右时输出正 `wz` 的 `V vx 0 wz`。
+- 线偏左时输出负 `wz` 的 `V vx 0 wz`。
 - 双线可靠时 `lane_mode=DOUBLE`，单线可靠时保持 `SINGLE_LEFT` 或 `SINGLE_RIGHT` 身份。
-- 单线、低置信度或 `COAST` 时应降速并限制转角。
+- 单线、低置信度或 `COAST` 时应降速并限制 `angle_error/wz`。
 - 红灯稳定时输出 `S`。
 - 黄灯稳定时降速。
 - 绿灯稳定时正常速度。

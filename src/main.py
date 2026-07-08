@@ -21,6 +21,7 @@ from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
 from src.control.control_tick import ControlTick, ControlTickConfig
 from src.control.decision import DecisionEngine, FollowControlConfig, VisionState
+from src.control.motion_command import MotionCommand
 from src.control.state import DetectionSnapshot, FramePacket
 from src.control.state_estimator import StateEstimator, StateEstimatorConfig
 from src.control.tracking_controller import TrackingConfig
@@ -64,25 +65,43 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "base_speed": 500,
         "yellow_base_speed": 300,
         "unknown_base_speed": 250,
-        "min_speed": 250,
-        "speed_min": 200,
-        "speed_max": 800,
-        "kp": 35.0,
-        "kd": 5.0,
-        "slow_ratio": 0.5,
-        "angle_limit": 45,
+        "min_speed": 180,
+        "speed_min": 150,
+        "speed_max": 450,
+        "kp": 100.0,
+        "kd": 8.0,
+        "slow_ratio": 0.65,
+        "angle_limit": 60,
         "large_error_threshold": 0.25,
+        "curve_error_threshold": 0.10,
+        "curve_min_angle": 24,
+        "curve_boost_full_error": 0.22,
+        "curve_hold_time": 0.6,
+        "curve_hold_speed": 260,
+        "vector_kp": 8.0,
+        "wz_limit": 400,
+        "vx_straight": 340,
+        "vx_small_turn": 300,
+        "vx_medium_turn": 240,
+        "vx_large_turn": 170,
+        "vx_small_angle": 5,
+        "vx_medium_angle": 15,
+        "vx_large_angle": 30,
+        "opposite_error_threshold": 0.08,
+        "opposite_error_confirm_frames": 3,
         "strafe_speed": 300,
         "use_strafe_for_large_error": False,
         "large_error_strafe_delay": 0.4,
-        "line_lost_search_speed": 250,
-        "line_lost_search_angle": 18,
-        "line_lost_timeout": 0.35,
+        "line_lost_search_speed": 180,
+        "line_lost_search_angle": 30,
+        "line_lost_wz_limit": 160,
+        "line_lost_timeout": 0.2,
         "unknown_timeout": 1.0,
-        "error_filter_alpha": 0.45,
-        "max_error_step": 0.12,
-        "angle_deadband": 2,
-        "angle_rate_limit": 12,
+        "error_filter_alpha": 0.6,
+        "max_error_step": 0.18,
+        "angle_deadband": 3,
+        "angle_rate_limit": 40,
+        "wz_rate_limit": 240,
         "speed_rate_limit": 80,
         "low_confidence_threshold": 0.6,
         "single_lane_speed_scale": 0.65,
@@ -93,17 +112,21 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "low_confidence_angle_scale": 0.75,
         "frame_stale_timeout": 0.5,
         "perception_stale_timeout": 0.5,
-        "send_interval": 0.1,
+        "send_interval": 0.05,
         "red_stop_interval": 0.3,
-        "lane_keepalive_interval": 0.25,
-        "lane_speed_delta": 25,
-        "lane_angle_delta": 3,
+        "lane_keepalive_interval": 0.05,
+        "lane_speed_delta": 20,
+        "lane_angle_delta": 8,
+        "control_repeat_interval": 0.05,
         "follow_enabled": True,
         "follow_near_speed": 250,
         "follow_mid_speed": 320,
         "follow_far_speed": 420,
         "follow_unknown_speed": 250,
         "follow_kp": 32.0,
+        "follow_vector_kp": 8.0,
+        "follow_wz_limit": 400,
+        "follow_angle_deadband": 3,
         "follow_lane_weight": 0.65,
         "follow_lead_weight": 0.35,
         "follow_angle_limit": 35,
@@ -274,17 +297,35 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         slow_ratio=float(control["slow_ratio"]),
         angle_limit=int(control["angle_limit"]),
         large_error_threshold=float(control["large_error_threshold"]),
+        curve_error_threshold=float(control.get("curve_error_threshold", 0.10)),
+        curve_min_angle=int(control.get("curve_min_angle", 24)),
+        curve_boost_full_error=float(control.get("curve_boost_full_error", 0.22)),
+        curve_hold_time=float(control.get("curve_hold_time", 0.6)),
+        curve_hold_speed=int(control.get("curve_hold_speed", 260)),
+        vector_kp=float(control.get("vector_kp", 8.0)),
+        wz_limit=int(control.get("wz_limit", 400)),
+        vx_straight=int(control.get("vx_straight", 340)),
+        vx_small_turn=int(control.get("vx_small_turn", 300)),
+        vx_medium_turn=int(control.get("vx_medium_turn", 240)),
+        vx_large_turn=int(control.get("vx_large_turn", 170)),
+        vx_small_angle=int(control.get("vx_small_angle", 5)),
+        vx_medium_angle=int(control.get("vx_medium_angle", 15)),
+        vx_large_angle=int(control.get("vx_large_angle", 30)),
+        opposite_error_threshold=float(control.get("opposite_error_threshold", 0.08)),
+        opposite_error_confirm_frames=int(control.get("opposite_error_confirm_frames", 3)),
         strafe_speed=int(control["strafe_speed"]),
         use_strafe_for_large_error=bool(control.get("use_strafe_for_large_error", False)),
         large_error_strafe_delay=float(control.get("large_error_strafe_delay", 0.4)),
         line_lost_search_speed=int(control["line_lost_search_speed"]),
         line_lost_search_angle=int(control.get("line_lost_search_angle", 18)),
+        line_lost_wz_limit=int(control.get("line_lost_wz_limit", 160)),
         line_lost_timeout=float(control["line_lost_timeout"]),
         unknown_timeout=0.0,
         error_filter_alpha=float(control.get("error_filter_alpha", 0.45)),
         max_error_step=float(control.get("max_error_step", 0.12)),
-        angle_deadband=int(control.get("angle_deadband", 2)),
-        angle_rate_limit=int(control.get("angle_rate_limit", 12)),
+        angle_deadband=int(control.get("angle_deadband", 3)),
+        angle_rate_limit=int(control.get("angle_rate_limit", 40)),
+        wz_rate_limit=int(control.get("wz_rate_limit", 240)),
         speed_rate_limit=int(control.get("speed_rate_limit", 80)),
         low_confidence_threshold=float(control.get("low_confidence_threshold", 0.6)),
         single_lane_speed_scale=float(control.get("single_lane_speed_scale", 0.65)),
@@ -326,6 +367,9 @@ def make_follow_control_config(cfg: Dict[str, Any]) -> FollowControlConfig:
         far_speed=int(control.get("follow_far_speed", 420)),
         unknown_speed=int(control.get("follow_unknown_speed", 250)),
         kp=float(control.get("follow_kp", 32.0)),
+        vector_kp=float(control.get("follow_vector_kp", control.get("vector_kp", 8.0))),
+        wz_limit=int(control.get("follow_wz_limit", control.get("wz_limit", 400))),
+        angle_deadband=int(control.get("follow_angle_deadband", control.get("angle_deadband", 3))),
         lane_weight=float(control.get("follow_lane_weight", 0.65)),
         lead_weight=float(control.get("follow_lead_weight", 0.35)),
         angle_limit=int(control.get("follow_angle_limit", control.get("angle_limit", 35))),
@@ -403,6 +447,62 @@ class HeartbeatSender:
             self.seq += 1
 
 
+class ControlCommandRepeater:
+    def __init__(self, comm, logger, interval: float = 0.05):
+        self.comm = comm
+        self.logger = logger
+        self.interval = max(0.05, float(interval))
+        self.failed = False
+        self.error = ""
+        self._latest: str | None = None
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="stm32-control-repeat", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=self.interval + 0.5)
+            self._thread = None
+
+    def update(self, command: str) -> None:
+        with self._lock:
+            self._latest = " ".join(command.strip().upper().split())
+
+    def clear(self) -> None:
+        with self._lock:
+            self._latest = None
+
+    def _current(self) -> str | None:
+        with self._lock:
+            return self._latest
+
+    def _run(self) -> None:
+        while not self._stop_event.wait(self.interval):
+            command = self._current()
+            if not command:
+                continue
+            try:
+                result = self.comm.send_line(command)
+            except Exception as exc:
+                self.failed = True
+                self.error = str(exc)
+                self.logger.warning("control repeat failed: %s", exc)
+                return
+            if is_unsafe_serial_status(result.status):
+                self.failed = True
+                self.error = result.line or result.status
+                self.logger.warning("control-repeat TX=%s status=%s RX=%s", command, result.status, result.line)
+                return
+            self.logger.debug("control-repeat TX=%s status=%s RX=%s", command, result.status, result.line)
+
+
 def start_heartbeat_if_needed(comm, logger, cfg: Dict[str, Any]) -> HeartbeatSender | None:
     serial_cfg = cfg["serial"]
     motion_mode = str(serial_cfg.get("motion_mode", "RC")).strip().upper()
@@ -414,6 +514,22 @@ def start_heartbeat_if_needed(comm, logger, cfg: Dict[str, Any]) -> HeartbeatSen
     heartbeat = HeartbeatSender(comm, logger, interval=interval)
     heartbeat.start()
     return heartbeat
+
+
+def start_control_repeater_if_needed(comm, logger, cfg: Dict[str, Any]) -> ControlCommandRepeater | None:
+    interval = float(cfg["control"].get("control_repeat_interval", 0.0))
+    if interval <= 0:
+        return None
+    repeater = ControlCommandRepeater(comm, logger, interval=interval)
+    repeater.start()
+    return repeater
+
+
+def can_repeat_motion_command(command: str, motion: MotionCommand) -> bool:
+    mode = (motion.mode or "").upper()
+    if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW"}:
+        return False
+    return command.strip().upper().startswith("V ")
 
 
 def enter_test_mode(comm, logger) -> bool:
@@ -532,10 +648,6 @@ def run_motion_test(comm, logger, delay: float) -> int:
                 "S",
                 "SL 300",
                 "S",
-                "T 300 20",
-                "S",
-                "T 300 -20",
-                "S",
                 "V 300 0 0",
                 "S",
                 "V -300 0 0",
@@ -606,6 +718,7 @@ def main() -> int:
     source = None
     comm_open = False
     heartbeat = None
+    control_repeater = None
 
     max_frames = int(cfg["runtime"]["max_frames"] or 0)
     frame_count = 0
@@ -644,10 +757,14 @@ def main() -> int:
         if not enter_serial_mode_if_needed(comm, logger, cfg):
             return 1
         heartbeat = start_heartbeat_if_needed(comm, logger, cfg)
+        control_repeater = start_control_repeater_if_needed(comm, logger, cfg)
 
         while not stop_requested:
             if heartbeat is not None and heartbeat.failed:
                 logger.warning("heartbeat failure, entering safe stop: %s", heartbeat.error)
+                return 1
+            if control_repeater is not None and control_repeater.failed:
+                logger.warning("control repeat failure, entering safe stop: %s", control_repeater.error)
                 return 1
             ok, frame = source.read()
             if not ok or frame is None:
@@ -655,6 +772,8 @@ def main() -> int:
                 state = VisionState(frame_ok=False)
                 command = decision.decide(state)
                 text = command.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
+                if control_repeater is not None:
+                    control_repeater.clear()
                 result = send_and_log(comm, logger, text, "frame end/error")
                 logger.info("frame end/error -> TX=%s status=%s RX=%s", text, result.status, result.line)
                 recorder.record(
@@ -710,6 +829,11 @@ def main() -> int:
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
+            if control_repeater is not None:
+                if can_repeat_motion_command(text, motion):
+                    control_repeater.update(text)
+                else:
+                    control_repeater.clear()
 
             tick = control_tick.evaluate(text, motion)
             if tick.should_send:
@@ -748,6 +872,9 @@ def main() -> int:
                     lead_car_distance_level=lead_car_state.distance_level,
                     lead_car_confidence=round(float(lead_car_state.confidence), 6),
                     behavior_mode=motion.mode,
+                    motion_error=round(float(motion.error), 6),
+                    motion_angle=round(float(motion.angle), 6),
+                    motion_wz=None if motion.wz is None else round(float(motion.wz), 6),
                     motion_command=text,
                     serial_tx=text if tx_status != "skipped" else "",
                     serial_status=tx_status,
@@ -777,7 +904,14 @@ def main() -> int:
                 debug_frame = draw_detections(frame_packet.image, detection_snapshot.detections)
             if cfg["runtime"]["save_debug"]:
                 os.makedirs(cfg["runtime"]["save_debug"], exist_ok=True)
-                cv2.imwrite(os.path.join(cfg["runtime"]["save_debug"], f"frame_{frame_count:06d}.jpg"), debug_frame)
+                debug_dir = cfg["runtime"]["save_debug"]
+                cv2.imwrite(os.path.join(debug_dir, f"raw_{frame_count:06d}.jpg"), frame_packet.image)
+                cv2.imwrite(os.path.join(debug_dir, f"frame_{frame_count:06d}.jpg"), debug_frame)
+                cv2.imwrite(os.path.join(debug_dir, f"lane_{frame_count:06d}.jpg"), lane.draw_debug(frame_packet.image))
+                cv2.imwrite(
+                    os.path.join(debug_dir, f"lane_masks_{frame_count:06d}.jpg"),
+                    lane.draw_masks_debug(frame_packet.image),
+                )
             if cfg["runtime"]["show"]:
                 cv2.imshow("intelligent-car", debug_frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
@@ -789,18 +923,28 @@ def main() -> int:
             if heartbeat is not None and heartbeat.failed:
                 logger.warning("heartbeat failure, entering safe stop: %s", heartbeat.error)
                 return 1
+            if control_repeater is not None and control_repeater.failed:
+                logger.warning("control repeat failure, entering safe stop: %s", control_repeater.error)
+                return 1
     except KeyboardInterrupt:
         logger.warning("keyboard interrupt, entering safe stop")
         if comm_open:
+            if control_repeater is not None:
+                control_repeater.clear()
             send_safe_stop(comm, logger, "keyboard_interrupt")
         return 130
     except Exception:
         logger.exception("runtime exception, entering safe stop")
         if comm_open:
+            if control_repeater is not None:
+                control_repeater.clear()
             send_safe_stop(comm, logger, "runtime_exception")
         return 1
     finally:
         if comm_open:
+            if control_repeater is not None:
+                control_repeater.clear()
+                control_repeater.stop()
             if heartbeat is not None:
                 heartbeat.stop()
             send_safe_stop(comm, logger, "exit")

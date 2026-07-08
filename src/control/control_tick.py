@@ -74,15 +74,16 @@ class ControlTick:
     def _is_small_lane_adjustment(self, command_text: str, motion: MotionCommand) -> bool:
         if not self._is_lane_motion(command_text, motion) or self.last_sent is None:
             return False
-        current = self._parse_turn(command_text)
-        previous = self._parse_turn(self.last_sent)
+        current = self._parse_drive(command_text)
+        previous = self._parse_drive(self.last_sent)
         if current is None or previous is None:
             return False
-        speed, angle = current
-        last_speed, last_angle = previous
+        speed, lateral, turn = current
+        last_speed, last_lateral, last_turn = previous
         return (
             abs(speed - last_speed) < self.config.lane_speed_delta
-            and abs(angle - last_angle) < self.config.lane_angle_delta
+            and abs(lateral - last_lateral) < self.config.lane_speed_delta
+            and abs(turn - last_turn) < self.config.lane_angle_delta
         )
 
     @staticmethod
@@ -98,14 +99,16 @@ class ControlTick:
         mode = (motion.mode or "").upper()
         if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW"}:
             return False
-        return ControlTick._parse_turn(command_text) is not None
+        return ControlTick._parse_drive(command_text) is not None
 
     @staticmethod
-    def _parse_turn(command_text: str) -> tuple[int, int] | None:
+    def _parse_drive(command_text: str) -> tuple[int, int, int] | None:
         parts = ControlTick._normalize(command_text).split()
-        if len(parts) != 3 or parts[0] != "T":
-            return None
         try:
-            return int(parts[1]), int(parts[2])
+            if len(parts) == 4 and parts[0] == "V":
+                return int(parts[1]), int(parts[2]), int(parts[3])
+            if len(parts) == 3 and parts[0] == "T":
+                return int(parts[1]), 0, int(parts[2])
+            return None
         except ValueError:
             return None

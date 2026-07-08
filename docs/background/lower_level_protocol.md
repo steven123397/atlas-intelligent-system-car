@@ -258,6 +258,17 @@ V 0 0 0         # 四轮目标速度为 0
 
 `V` 内部调用 `Drive_SetVector(vx, vy, wz)`，不会改变底层 STEP 翻转逻辑。
 
+当前下位机向量分配：
+
+```text
+front_left  = vx + vy + wz
+front_right = vx - vy - wz
+rear_left   = vx - vy + wz
+rear_right  = vx + vy - wz
+```
+
+循迹第一版不使用横移，固定 `vy=0`，因此 `wz > 0` 时左侧轮更快、右侧轮更慢，小车右转；`wz < 0` 时小车左转。
+
 ## 11. 四轮原始调试命令
 
 ```text
@@ -351,10 +362,6 @@ S
 SL 300
 S
 SR 300
-S
-T 300 -20
-S
-T 300 20
 S
 ```
 
