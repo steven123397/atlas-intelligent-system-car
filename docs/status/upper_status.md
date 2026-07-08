@@ -137,6 +137,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-08 当前右弯入口静态摄像头 dry-run 30 帧验证：`lane_offset` 稳定约 `+0.126`，控制输出稳定 `V 170 0 256`，未出现左右抖动；叠加图中估计车道中心位于画面中心右侧，符合当前右弯入口视角。该结果说明当前单帧识别合理，但长跑仍需观察动态帧中的中心跳变和出赛道后的 fail-safe 行为。
 - 2026-07-08 为复盘右弯中误输出左转的问题，`--save-debug` 已扩展为逐帧循迹 debug 保存：每帧写出 `raw_*.jpg` 原图、`frame_*.jpg` YOLO 叠加图、`lane_*.jpg` 循迹中心/扫描带/候选线叠加图、`lane_masks_*.jpg` ROI + road mask + line mask 组合图。后续实车测试应同时保存 `--runtime-log tmp/<name>.jsonl` 和 `--save-debug tmp/<name>_debug`，否则只能看数值曲线，无法确认错误线段来源。
 - 2026-07-08 本地合并 `main` 到 `codex/lane-opencv-upgrade` 后，状态化 `LaneDetector` 已保留主线的底部黑色赛道支撑检查、`road_dilate_size=25`、`edge_margin_ratio=0.02` 和逐帧 debug/mask 保存；控制层继续使用 `V vx 0 wz`、曲线增强、反向误差确认、重发线程，并按 `lane_mode`/`lane_confidence` 对单线、低置信度和 `COAST` 降速限转。
+- 2026-07-08 代码审查修复：`TrackingController` 的 `V` 输出路径现在同样执行红黄绿灯速度上限，`YELLOW`/`UNKNOWN` 不再误用绿色满速；控制命令重发线程只记录已通过 `ControlTick` 且实际发送成功的上一条 `V` 命令，避免重发被节流跳过的中间命令；状态层新增 `lane_detected`，将 `COAST` 的控制可用偏移和真实检出车道线区分开，丢线计时/日志按真实检出判断；长时间 `LOST` 后会清空左右线历史，避免后续单线恢复沿用过期身份。
 
 ## 5. 当前风险
 

@@ -815,12 +815,14 @@ def main() -> int:
             lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
             lane_result = lane.detect_state(frame_packet.image)
             lane_offset = lane_result.offset
+            lane_detected = lane_result.valid and lane_result.mode.upper() != "COAST" and lane_result.line_count > 0
             state = state_estimator.update(
                 frame=frame_packet,
                 detection=detection_snapshot,
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
                 image_width=int(frame_packet.image.shape[1]),
+                lane_detected=lane_detected,
                 lane_confidence=lane_result.confidence,
                 lane_mode=lane_result.mode,
                 lane_identity=lane_result.lane_identity,
@@ -829,11 +831,9 @@ def main() -> int:
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
-            if control_repeater is not None:
-                if can_repeat_motion_command(text, motion):
-                    control_repeater.update(text)
-                else:
-                    control_repeater.clear()
+            repeatable_motion = can_repeat_motion_command(text, motion)
+            if control_repeater is not None and not repeatable_motion:
+                control_repeater.clear()
 
             tick = control_tick.evaluate(text, motion)
             if tick.should_send:
@@ -842,6 +842,11 @@ def main() -> int:
                 if is_unsafe_serial_status(result.status):
                     return 1
                 control_tick.mark_sent(text)
+                if control_repeater is not None:
+                    if repeatable_motion:
+                        control_repeater.update(text)
+                    else:
+                        control_repeater.clear()
                 rx_text = result.line
                 tx_status = result.status
             else:
@@ -858,7 +863,8 @@ def main() -> int:
                     traffic_raw=traffic_raw,
                     traffic_stable=traffic_state,
                     lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
-                    line_valid=lane_offset is not None,
+                    line_valid=state.lane_valid,
+                    lane_detected=state.lane_detected,
                     lane_confidence=round(float(lane_result.confidence), 6),
                     lane_mode=lane_result.mode,
                     lane_identity=lane_result.lane_identity,

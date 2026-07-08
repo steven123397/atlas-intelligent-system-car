@@ -270,6 +270,7 @@ class TrackingController:
         angle_error *= float(clamp(angle_scale, 0.0, 1.0))
         angle_error = int(round(clamp(angle_error, -cfg.angle_limit, cfg.angle_limit)))
         speed, wz = self._vector_from_angle_error(angle_error)
+        speed = min(speed, int(clamp(base_speed, cfg.speed_min, cfg.speed_max)))
         if abs(error) >= cfg.curve_error_threshold or abs(angle_error) >= cfg.vx_medium_angle:
             self.curve_hold_until = max(self.curve_hold_until, now + cfg.curve_hold_time)
             self.curve_direction = 1 if angle_error > 0 else -1 if angle_error < 0 else self.curve_direction

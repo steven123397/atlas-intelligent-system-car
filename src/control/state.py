@@ -62,6 +62,7 @@ class PerceptionState:
     frame_age_ms: int = 0
     perception_age_ms: int = 0
     lane_valid: bool = False
+    lane_detected: bool = False
     lane_offset: Optional[float] = None
     lane_confidence: float = 0.0
     lane_mode: str = "UNKNOWN"

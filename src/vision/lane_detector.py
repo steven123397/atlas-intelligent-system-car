@@ -48,6 +48,7 @@ class LaneDetectorConfig:
     single_lane_confidence: float = 0.58
     coast_confidence: float = 0.25
     coast_frames: int = 3
+    lost_history_reset_frames: int = 3
 
 
 @dataclass(frozen=True)
@@ -137,14 +138,17 @@ class LaneDetector:
         return result
 
     def reset(self) -> None:
+        self._clear_lane_history()
+        self.coast_count = 0
+        self.last_result = LaneDetectionResult(valid=False, reason="reset")
+        self.last_debug = None
+
+    def _clear_lane_history(self) -> None:
         self.last_center_x = None
         self.last_left_x = None
         self.last_right_x = None
         self.last_lane_width = None
         self.last_identity = UNKNOWN
-        self.coast_count = 0
-        self.last_result = LaneDetectionResult(valid=False, reason="reset")
-        self.last_debug = None
 
     def draw_debug(self, frame: np.ndarray) -> np.ndarray:
         out = frame.copy()
@@ -520,7 +524,7 @@ class LaneDetector:
             )
 
         self.coast_count += 1
-        return LaneDetectionResult(
+        result = LaneDetectionResult(
             valid=False,
             mode="LOST",
             lane_identity=self.last_identity,
@@ -528,6 +532,10 @@ class LaneDetector:
             left_x=self.last_left_x,
             right_x=self.last_right_x,
         )
+        reset_after = self.config.coast_frames + max(0, self.config.lost_history_reset_frames)
+        if self.coast_count >= reset_after:
+            self._clear_lane_history()
+        return result
 
     def _make_result(
         self,

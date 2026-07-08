@@ -292,11 +292,13 @@ abs(error) >  0.25 -> V 170 0 <limited_wz>
 控制层已同步加入循迹专用保护：
 
 ```text
-lane_offset
+lane_offset + lane_detected
   -> 控制层误差低通和单帧最大跳变限制
+  -> COAST 可短时保留控制用偏移，但 lane_detected=false 会进入丢线计时
   -> 单线/低置信度/coast 自动降速并限制 angle_error/wz
   -> PD angle_error 计算
   -> angle_error 转 wz
+  -> 按交通灯状态执行 GREEN/YELLOW/UNKNOWN 速度上限
   -> vx/wz 输出限变
   -> 小角度死区归零
   -> line lost 短时低速 V 直行，超时 S
@@ -306,7 +308,7 @@ lane_offset
 
 ```text
 V 命令小幅 vx/vy/wz 变化先合并
-V 命令按 lane_keepalive_interval 周期刷新，并由 control_repeat_interval 线程固定频率重发
+V 命令按 lane_keepalive_interval 周期刷新，并由 control_repeat_interval 线程固定频率重发上一条已发送成功的 V 命令
 S 停车命令保持优先发送
 串口命令统一去多余空格、转大写、拒绝空命令和非 ASCII
 ```

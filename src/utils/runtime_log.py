@@ -16,6 +16,7 @@ class RuntimeLogRecord:
     traffic_stable: str = "UNKNOWN"
     lane_offset: float | None = None
     line_valid: bool = False
+    lane_detected: bool = False
     lane_confidence: float = 0.0
     lane_mode: str = "UNKNOWN"
     lane_identity: str = "UNKNOWN"

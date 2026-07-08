@@ -40,6 +40,7 @@ class StateEstimator:
         traffic_light: str,
         lane_offset: float | None,
         image_width: int | None,
+        lane_detected: bool | None = None,
         lane_confidence: float = 0.0,
         lane_mode: str = "UNKNOWN",
         lane_identity: str = "UNKNOWN",
@@ -51,7 +52,9 @@ class StateEstimator:
         frame_age_ms = frame.age_ms(now_ms)
         perception_age_ms = detection.age_ms(now_ms)
         lane_valid = lane_offset is not None
-        line_lost_ms, line_lost_timed_out = self._line_lost_status(lane_valid, now_ms)
+        if lane_detected is None:
+            lane_detected = lane_valid and (lane_mode or "").upper() != "COAST"
+        line_lost_ms, line_lost_timed_out = self._line_lost_status(bool(lane_detected), now_ms)
         effective_traffic = self._effective_traffic(traffic_light, now_ms)
         health = self._health(detection, frame_age_ms, perception_age_ms)
 
@@ -61,6 +64,7 @@ class StateEstimator:
             frame_age_ms=frame_age_ms,
             perception_age_ms=perception_age_ms,
             lane_valid=lane_valid,
+            lane_detected=bool(lane_detected),
             lane_offset=lane_offset,
             lane_confidence=float(lane_confidence if lane_valid else 0.0),
             lane_mode=str(lane_mode or "UNKNOWN"),
