@@ -31,6 +31,7 @@ docs/plan/control_implementation_plan.md
 | `design/runtime_architecture.md` | 当前源码结构、运行环境、主流程和已知技术风险。 |
 | `plan/README.md` | 上位机实施计划索引。 |
 | `plan/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
+| `plan/atlas_traffic_follow_obstacle_handoff.md` | Atlas 上位机接入三类 YOLO 模型的交接文档。 |
 | `plan/follow_car_module_plan.md` | 跟车模块、前车距离分级、跟车控制和验收方式。 |
 | `plan/obstacle_avoidance_module_plan.md` | 避障模块、危险走廊、安全停车和低速绕行策略。 |
 | `plan/runtime_pipeline_implementation_plan.md` | 结构化日志、离线回放、状态层、控制节拍和 Worker 拆分计划。 |
