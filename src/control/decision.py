@@ -19,6 +19,7 @@ class FollowControlConfig:
     mid_speed: int = 320
     far_speed: int = 420
     unknown_speed: int = 250
+    lost_speed_limit: int = 180
     kp: float = 32.0
     vector_kp: float = 8.0
     wz_limit: int = 400
@@ -26,6 +27,9 @@ class FollowControlConfig:
     lane_weight: float = 0.65
     lead_weight: float = 0.35
     angle_limit: int = 35
+    lateral_mode: str = "lead_only"
+    target_distance_min_cm: int = 25
+    target_distance_max_cm: int = 35
 
 
 @dataclass
@@ -61,6 +65,7 @@ class DecisionEngine:
         follow_cfg.mid_speed = int(round(follow_cfg.mid_speed * fscale))
         follow_cfg.far_speed = int(round(follow_cfg.far_speed * fscale))
         follow_cfg.unknown_speed = int(round(follow_cfg.unknown_speed * fscale))
+        follow_cfg.lost_speed_limit = int(round(follow_cfg.lost_speed_limit * fscale))
         self.follow_config = follow_cfg
         self.obstacle_config = obstacle_config or ObstacleControlConfig()
         self.last_avoid_direction = 0
@@ -261,20 +266,15 @@ class DecisionEngine:
 
         lead_error = state.lead_car_offset
         lane_error = state.lane_offset if state.line_valid else None
-        if lead_error is None and lane_error is None:
+        error = self._follow_error(lead_error, lane_error)
+        if error is None:
             return None
 
-        if lead_error is not None and lane_error is not None:
-            error = cfg.lane_weight * lane_error + cfg.lead_weight * lead_error
-            reason = "follow_lane_and_lead"
-        elif lead_error is not None:
-            error = lead_error
-            reason = "follow_lead_only"
-        else:
-            error = lane_error or 0.0
-            reason = "follow_lane_only"
-
         speed = self._follow_speed(distance)
+        reason = self._follow_reason(lead_error, lane_error)
+        if state.lead_car_lost_frames > 0:
+            speed = min(speed, cfg.lost_speed_limit)
+            reason = f"{reason}_lost_hold"
         angle_error = int(round(clamp(cfg.kp * error, -cfg.angle_limit, cfg.angle_limit)))
         if abs(angle_error) < cfg.angle_deadband:
             angle_error = 0
@@ -289,6 +289,33 @@ class DecisionEngine:
             command=f"V {speed} 0 {wz}",
             error=error,
         )
+
+    def _follow_error(self, lead_error: float | None, lane_error: float | None) -> float | None:
+        cfg = self.follow_config
+        mode = (cfg.lateral_mode or "lead_only").lower()
+        if mode == "lead_only":
+            return lead_error
+        if mode == "lane_first":
+            if lane_error is not None:
+                return lane_error
+            return lead_error
+        if lead_error is not None and lane_error is not None:
+            return cfg.lane_weight * lane_error + cfg.lead_weight * lead_error
+        if lead_error is not None:
+            return lead_error
+        return lane_error
+
+    def _follow_reason(self, lead_error: float | None, lane_error: float | None) -> str:
+        mode = (self.follow_config.lateral_mode or "lead_only").lower()
+        if mode == "lead_only":
+            return "follow_lead_only"
+        if mode == "lane_first":
+            return "follow_lane_first" if lane_error is not None else "follow_lead_only"
+        if lead_error is not None and lane_error is not None:
+            return "follow_lane_and_lead"
+        if lead_error is not None:
+            return "follow_lead_only"
+        return "follow_lane_only"
 
     def _follow_speed(self, distance: str) -> int:
         cfg = self.follow_config

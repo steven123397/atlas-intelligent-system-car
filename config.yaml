@@ -23,7 +23,7 @@ lane:
 model:
   path: /home/HwHiAiUser/intelligent-car/models/traffic_light.om
   labels: /home/HwHiAiUser/intelligent-car/models/traffic_light_labels.txt
-  class_num: 1
+  class_num: 3
   input_width: 640
   input_height: 640
   conf_thres: 0.25
@@ -91,6 +91,7 @@ control:
   follow_mid_speed: 320
   follow_far_speed: 420
   follow_unknown_speed: 250
+  follow_lost_speed_limit: 180
   follow_kp: 32.0
   follow_vector_kp: 8.0
   follow_wz_limit: 400
@@ -98,6 +99,9 @@ control:
   follow_lane_weight: 0.65
   follow_lead_weight: 0.35
   follow_angle_limit: 35
+  follow_lateral_mode: lead_only
+  follow_target_distance_min_cm: 25
+  follow_target_distance_max_cm: 35
   obstacle_enabled: true
   obstacle_avoid_enabled: true
   obstacle_avoid_vx: 120
@@ -123,11 +127,15 @@ traffic_light:
 follow_car:
   lead_labels:
     - lead_car
-    - lead car
-    - target_car
-    - target car
   min_confidence: 0.25
   hold_frames: 3
+  lost_timeout_frames: 10
+  lateral_limit: 0.75
+  min_bottom_ratio: 0.30
+  max_switch_offset_delta: 0.35
+  max_switch_area_ratio_delta: 0.12
+  switch_confirm_frames: 2
+  distance_hold_frames: 2
   mid_height_ratio: 0.12
   near_height_ratio: 0.32
   too_close_height_ratio: 0.52
@@ -139,10 +147,6 @@ obstacle:
   enabled: true
   labels:
     - obstacle
-    - cone
-    - block
-    - box
-    - person
   min_confidence: 0.30
   hold_frames: 3
   lateral_limit: 0.95

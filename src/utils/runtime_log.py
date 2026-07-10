@@ -22,9 +22,15 @@ class RuntimeLogRecord:
     lane_rejected_votes: int = 0
     line_valid: bool = False
     lead_car_present: bool = False
+    lead_car_label: str = ""
     lead_car_offset: float | None = None
     lead_car_distance_level: str = "UNKNOWN"
     lead_car_confidence: float = 0.0
+    lead_car_box_height_ratio: float = 0.0
+    lead_car_box_area_ratio: float = 0.0
+    lead_car_bottom_ratio: float = 0.0
+    lead_car_stable_frames: int = 0
+    lead_car_lost_frames: int = 0
     obstacle_present: bool = False
     obstacle_label: str = ""
     obstacle_confidence: float = 0.0
