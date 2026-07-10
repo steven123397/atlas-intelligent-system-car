@@ -9,8 +9,6 @@ from src.control.tracking_controller import GREEN, UNKNOWN, YELLOW, TrackingConf
 from src.control.decision import DecisionEngine, ObstacleControlConfig
 from src.control.state import PerceptionState
 from src.vision.lane_detector import LaneDetector
-from src.vision.obstacle import ObstacleRecognizer
-from src.vision.yolo_postprocess import Detection
 from src.main import DEFAULT_CONFIG, make_lane_detector
 
 
@@ -157,113 +155,106 @@ class TrackingControllerTests(unittest.TestCase):
         self.assertEqual(command.mode, "LANE_UNRELIABLE")
         self.assertEqual(command.command, "S")
 
-
-class FollowAndObstacleDecisionTests(unittest.TestCase):
-    def test_follow_car_mid_distance_uses_vector_command(self) -> None:
+    def test_critical_obstacle_stops_before_follow(self) -> None:
         command = DecisionEngine().decide(
             PerceptionState(
                 lane_valid=True,
-                line_valid=True,
                 lane_offset=0.0,
                 traffic_light=GREEN,
                 lead_car_visible=True,
-                lead_car_offset=0.4,
-                lead_car_distance_level="MID",
-            )
-        )
-
-        self.assertEqual(command.mode, "FOLLOW")
-        self.assertTrue(command.command.startswith("V 320 0 "))
-        self.assertGreater(command.wz or 0, 0)
-
-    def test_follow_car_too_close_stops(self) -> None:
-        command = DecisionEngine().decide(
-            PerceptionState(
-                traffic_light=GREEN,
-                lead_car_visible=True,
+                lead_car_distance_level="FAR",
                 lead_car_offset=0.0,
-                lead_car_distance_level="TOO_CLOSE",
-            )
-        )
-
-        self.assertEqual(command.mode, "FOLLOW_STOP")
-        self.assertEqual(command.command, "S")
-
-    def test_obstacle_near_in_path_stops_before_follow(self) -> None:
-        command = DecisionEngine().decide(
-            PerceptionState(
-                traffic_light=GREEN,
-                obstacle_visible=True,
-                obstacle_in_path=True,
-                obstacle_offset=0.0,
-                obstacle_distance_level="NEAR",
-                lead_car_visible=True,
-                lead_car_offset=0.2,
-                lead_car_distance_level="MID",
+                obstacle_present=True,
+                obstacle_threat_level="CRITICAL",
+                obstacle_center_offset=0.0,
+                obstacle_stable_frames=3,
             )
         )
 
         self.assertEqual(command.mode, "OBSTACLE_STOP")
         self.assertEqual(command.command, "S")
+        self.assertEqual(command.reason, "obstacle_critical")
 
-    def test_mid_obstacle_avoids_when_lane_is_valid(self) -> None:
+    def test_blocked_obstacle_outputs_low_speed_avoid_vector(self) -> None:
+        engine = DecisionEngine(
+            obstacle_config=ObstacleControlConfig(
+                avoid_vx=120,
+                avoid_vy=180,
+                avoid_wz_limit=120,
+                side_threshold=0.15,
+                confirm_frames=2,
+            )
+        )
+
+        command = engine.decide(
+            PerceptionState(
+                lane_valid=True,
+                line_valid=True,
+                lane_offset=0.0,
+                lane_type="dual",
+                traffic_light=GREEN,
+                obstacle_present=True,
+                obstacle_threat_level="BLOCKED",
+                obstacle_center_offset=-0.30,
+                obstacle_stable_frames=2,
+            )
+        )
+
+        self.assertEqual(command.mode, "AVOID")
+        self.assertEqual(command.command, "V 120 180 0")
+        self.assertEqual(command.reason, "obstacle_avoid_right")
+
+    def test_blocked_obstacle_stops_when_lane_unreliable(self) -> None:
+        command = DecisionEngine().decide(
+            PerceptionState(
+                lane_valid=True,
+                line_valid=True,
+                lane_offset=0.0,
+                lane_type="unreliable",
+                traffic_light=GREEN,
+                obstacle_present=True,
+                obstacle_threat_level="BLOCKED",
+                obstacle_center_offset=0.30,
+                obstacle_stable_frames=3,
+            )
+        )
+
+        self.assertEqual(command.mode, "OBSTACLE_STOP")
+        self.assertEqual(command.command, "S")
+        self.assertEqual(command.reason, "obstacle_lane_unreliable")
+
+    def test_watch_obstacle_limits_tracking_speed(self) -> None:
         command = DecisionEngine(
-            obstacle_config=ObstacleControlConfig(avoid_speed=160, avoid_bias=0.30)
+            obstacle_config=ObstacleControlConfig(watch_speed_limit=180)
         ).decide(
             PerceptionState(
                 lane_valid=True,
                 line_valid=True,
                 lane_offset=0.0,
                 traffic_light=GREEN,
-                obstacle_visible=True,
-                obstacle_in_path=True,
-                obstacle_offset=0.25,
-                obstacle_distance_level="MID",
-                obstacle_avoid_direction="LEFT",
+                obstacle_present=True,
+                obstacle_threat_level="WATCH",
             )
         )
 
-        self.assertEqual(command.mode, "OBSTACLE_AVOID")
-        self.assertTrue(command.command.startswith("V 160 0 "))
-        self.assertLess(command.wz or 0, 0)
+        self.assertLessEqual(command.speed, 180)
+        self.assertEqual(command.command, "V 180 0 0")
 
-    def test_mid_obstacle_without_lane_stops_conservatively(self) -> None:
+    def test_red_light_still_has_priority_over_obstacle(self) -> None:
         command = DecisionEngine().decide(
             PerceptionState(
-                traffic_light=GREEN,
-                obstacle_visible=True,
-                obstacle_in_path=True,
-                obstacle_offset=-0.1,
-                obstacle_distance_level="MID",
-                obstacle_avoid_direction="RIGHT",
+                lane_valid=True,
+                lane_offset=0.0,
+                traffic_light="RED",
+                obstacle_present=True,
+                obstacle_threat_level="CRITICAL",
+                obstacle_center_offset=0.0,
+                obstacle_stable_frames=3,
             )
         )
 
-        self.assertEqual(command.mode, "OBSTACLE_STOP")
-        self.assertEqual(command.reason, "obstacle_no_lane")
+        self.assertEqual(command.mode, "RED_STOP")
         self.assertEqual(command.command, "S")
-
-
-class ObstacleRecognizerTests(unittest.TestCase):
-    def test_obstacle_recognizer_classifies_in_path_distance(self) -> None:
-        frame = np.zeros((480, 640, 3), dtype=np.uint8)
-        recognizer = ObstacleRecognizer(["obstacle"], min_confidence=0.2)
-        state = recognizer.update(
-            frame,
-            [
-                Detection(
-                    label="obstacle",
-                    class_id=2,
-                    score=0.8,
-                    box=(260, 300, 380, 440),
-                )
-            ],
-        )
-
-        self.assertTrue(state.present)
-        self.assertTrue(state.in_path)
-        self.assertEqual(state.distance_level, "NEAR")
-        self.assertEqual(state.avoid_direction, "LEFT")
 
 
 if __name__ == "__main__":

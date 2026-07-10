@@ -1,1 +1,3 @@
 traffic_light
+lead_car
+obstacle

@@ -23,7 +23,7 @@ lane:
 model:
   path: /home/HwHiAiUser/intelligent-car/models/traffic_light.om
   labels: /home/HwHiAiUser/intelligent-car/models/traffic_light_labels.txt
-  class_num: 1
+  class_num: 3
   input_width: 640
   input_height: 640
   conf_thres: 0.25
@@ -91,6 +91,7 @@ control:
   follow_mid_speed: 320
   follow_far_speed: 420
   follow_unknown_speed: 250
+  follow_lost_speed_limit: 180
   follow_kp: 32.0
   follow_vector_kp: 8.0
   follow_wz_limit: 400
@@ -98,17 +99,19 @@ control:
   follow_lane_weight: 0.65
   follow_lead_weight: 0.35
   follow_angle_limit: 35
+  follow_lateral_mode: lead_only
+  follow_target_distance_min_cm: 25
+  follow_target_distance_max_cm: 35
   obstacle_enabled: true
-  obstacle_avoid_speed: 170
-  obstacle_avoid_bias: 0.28
-  obstacle_kp: 55.0
-  obstacle_vector_kp: 8.0
-  obstacle_wz_limit: 260
-  obstacle_angle_limit: 32
-  obstacle_angle_deadband: 3
-  obstacle_lane_weight: 0.45
-  obstacle_avoid_weight: 0.55
-  obstacle_require_lane_for_avoid: true
+  obstacle_avoid_enabled: true
+  obstacle_avoid_vx: 120
+  obstacle_avoid_vy: 180
+  obstacle_avoid_wz_limit: 120
+  obstacle_avoid_wz_kp: 160.0
+  obstacle_watch_speed_limit: 180
+  obstacle_side_threshold: 0.15
+  obstacle_confirm_frames: 2
+  obstacle_center_default_direction: RIGHT
 
 traffic_light:
   stable_frames: 3
@@ -124,11 +127,15 @@ traffic_light:
 follow_car:
   lead_labels:
     - lead_car
-    - lead car
-    - target_car
-    - target car
   min_confidence: 0.25
   hold_frames: 3
+  lost_timeout_frames: 10
+  lateral_limit: 0.75
+  min_bottom_ratio: 0.30
+  max_switch_offset_delta: 0.35
+  max_switch_area_ratio_delta: 0.12
+  switch_confirm_frames: 2
+  distance_hold_frames: 2
   mid_height_ratio: 0.12
   near_height_ratio: 0.32
   too_close_height_ratio: 0.52
@@ -137,21 +144,22 @@ follow_car:
   too_close_area_ratio: 0.22
 
 obstacle:
-  obstacle_labels:
+  enabled: true
+  labels:
     - obstacle
-    - barrier
-    - roadblock
-    - block
-  min_confidence: 0.25
-  hold_frames: 2
-  path_center_offset: 0.42
-  path_bottom_ratio: 0.38
-  mid_height_ratio: 0.10
-  near_height_ratio: 0.26
-  too_close_height_ratio: 0.42
-  mid_area_ratio: 0.015
-  near_area_ratio: 0.07
-  too_close_area_ratio: 0.16
+  min_confidence: 0.30
+  hold_frames: 3
+  lateral_limit: 0.95
+  corridor_half_width: 0.45
+  roi_bottom_min_ratio: 0.45
+  side_threshold: 0.15
+  mid_height_ratio: 0.16
+  near_height_ratio: 0.30
+  too_close_height_ratio: 0.48
+  mid_area_ratio: 0.025
+  near_area_ratio: 0.10
+  too_close_area_ratio: 0.22
+  critical_bottom_ratio: 0.82
 
 serial:
   comm: dry-run

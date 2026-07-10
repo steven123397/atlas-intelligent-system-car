@@ -18,7 +18,8 @@
 | 文档 | 用途 |
 | --- | --- |
 | `control_implementation_plan.md` | 串口控制、循迹、红绿灯决策的实现状态和后续计划。 |
-| `follow_obstacle_control_plan.md` | 跟车、前车距离控制、障碍物安全停车和低速绕行的当前实现边界。 |
+| `follow_car_module_plan.md` | 跟车模块、前车距离分级、跟车控制和验收方式。 |
+| `obstacle_avoidance_module_plan.md` | 避障模块、危险走廊、安全停车和低速绕行策略。 |
 | `lane_segmentation_geometry_plan.md` | 轻量分割、单边线模式和几何后端的新循迹方案。 |
 | `runtime_pipeline_implementation_plan.md` | 上位机运行流水线、结构化日志、状态层、控制节拍和后续 Worker 拆分计划。 |
 
