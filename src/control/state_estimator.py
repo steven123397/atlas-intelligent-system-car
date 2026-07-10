@@ -45,6 +45,7 @@ class StateEstimator:
         traffic_confidence: float = 0.0,
         lane_confidence: float = 0.0,
         lead_car_state: Any = None,
+        obstacle_state: Any = None,
     ) -> PerceptionState:
         now_ms = monotonic_ms()
         frame_age_ms = frame.age_ms(now_ms)
@@ -70,6 +71,19 @@ class StateEstimator:
             traffic_light=effective_traffic,
             traffic_confidence=traffic_confidence,
             confidence=combined_confidence,
+            obstacle_state=str(getattr(obstacle_state, "threat_level", "CLEAR")),
+            obstacle_present=bool(getattr(obstacle_state, "present", False)),
+            obstacle_confidence=float(getattr(obstacle_state, "confidence", 0.0)),
+            obstacle_label=str(getattr(obstacle_state, "label", "")),
+            obstacle_center_offset=getattr(obstacle_state, "center_offset", None),
+            obstacle_side=str(getattr(obstacle_state, "side", "UNKNOWN")),
+            obstacle_distance_level=str(getattr(obstacle_state, "distance_level", UNKNOWN)),
+            obstacle_threat_level=str(getattr(obstacle_state, "threat_level", "CLEAR")),
+            obstacle_box_height_ratio=float(getattr(obstacle_state, "box_height_ratio", 0.0)),
+            obstacle_box_area_ratio=float(getattr(obstacle_state, "box_area_ratio", 0.0)),
+            obstacle_bottom_ratio=float(getattr(obstacle_state, "bottom_ratio", 0.0)),
+            obstacle_stable_frames=int(getattr(obstacle_state, "stable_frames", 0)),
+            obstacle_lost_frames=int(getattr(obstacle_state, "lost_frames", 0)),
             lead_car_visible=bool(getattr(lead_car_state, "present", False)),
             lead_car_confidence=float(getattr(lead_car_state, "confidence", 0.0)),
             lead_car_offset=getattr(lead_car_state, "center_offset", None),

@@ -98,6 +98,16 @@ control:
   follow_lane_weight: 0.65
   follow_lead_weight: 0.35
   follow_angle_limit: 35
+  obstacle_enabled: true
+  obstacle_avoid_enabled: true
+  obstacle_avoid_vx: 120
+  obstacle_avoid_vy: 180
+  obstacle_avoid_wz_limit: 120
+  obstacle_avoid_wz_kp: 160.0
+  obstacle_watch_speed_limit: 180
+  obstacle_side_threshold: 0.15
+  obstacle_confirm_frames: 2
+  obstacle_center_default_direction: RIGHT
 
 traffic_light:
   stable_frames: 3
@@ -124,6 +134,28 @@ follow_car:
   mid_area_ratio: 0.02
   near_area_ratio: 0.10
   too_close_area_ratio: 0.22
+
+obstacle:
+  enabled: true
+  labels:
+    - obstacle
+    - cone
+    - block
+    - box
+    - person
+  min_confidence: 0.30
+  hold_frames: 3
+  lateral_limit: 0.95
+  corridor_half_width: 0.45
+  roi_bottom_min_ratio: 0.45
+  side_threshold: 0.15
+  mid_height_ratio: 0.16
+  near_height_ratio: 0.30
+  too_close_height_ratio: 0.48
+  mid_area_ratio: 0.025
+  near_area_ratio: 0.10
+  too_close_area_ratio: 0.22
+  critical_bottom_ratio: 0.82
 
 serial:
   comm: dry-run

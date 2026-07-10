@@ -28,6 +28,20 @@ class FollowControlConfig:
     angle_limit: int = 35
 
 
+@dataclass
+class ObstacleControlConfig:
+    enabled: bool = True
+    avoid_enabled: bool = True
+    avoid_vx: int = 120
+    avoid_vy: int = 180
+    avoid_wz_limit: int = 120
+    avoid_wz_kp: float = 160.0
+    watch_speed_limit: int = 180
+    side_threshold: float = 0.15
+    confirm_frames: int = 2
+    center_default_direction: str = "RIGHT"
+
+
 class DecisionEngine:
     def __init__(
         self,
@@ -35,6 +49,7 @@ class DecisionEngine:
         lane_deadband: float = 0.08,
         tracking_config: Optional[TrackingConfig] = None,
         follow_config: Optional[FollowControlConfig] = None,
+        obstacle_config: Optional[ObstacleControlConfig] = None,
     ):
         self.safe_speed = safe_speed
         self.lane_deadband = lane_deadband
@@ -47,6 +62,8 @@ class DecisionEngine:
         follow_cfg.far_speed = int(round(follow_cfg.far_speed * fscale))
         follow_cfg.unknown_speed = int(round(follow_cfg.unknown_speed * fscale))
         self.follow_config = follow_cfg
+        self.obstacle_config = obstacle_config or ObstacleControlConfig()
+        self.last_avoid_direction = 0
 
     def set_comm_error(self, has_error: bool) -> None:
         self.comm_error = has_error
@@ -69,9 +86,13 @@ class DecisionEngine:
                 command="S",
             )
 
+        obstacle_motion = self._obstacle_command(state)
+        if obstacle_motion is not None:
+            return obstacle_motion
+
         follow_motion = self._follow_command(state)
         if follow_motion is not None:
-            return follow_motion
+            return self._apply_obstacle_watch_limit(follow_motion, state)
 
         if state.line_lost_timed_out:
             return MotionCommand(
@@ -99,7 +120,7 @@ class DecisionEngine:
                 state.line_center_x is not None and state.image_width is not None
             )
 
-        return self.tracking.update(
+        motion = self.tracking.update(
             line_valid=bool(line_valid),
             line_center_x=state.line_center_x,
             image_width=state.image_width,
@@ -108,6 +129,118 @@ class DecisionEngine:
             line_error=state.lane_offset,
             frame_ok=state.frame_ok,
             comm_error=self.comm_error,
+        )
+        return self._apply_obstacle_watch_limit(motion, state)
+
+    def _obstacle_command(self, state: PerceptionState) -> MotionCommand | None:
+        cfg = self.obstacle_config
+        if not cfg.enabled or not state.obstacle_present:
+            return None
+
+        threat = (state.obstacle_threat_level or state.obstacle_state or "CLEAR").upper()
+        if threat in {"CLEAR", "WATCH"}:
+            return None
+
+        error = state.obstacle_center_offset or 0.0
+        if threat == "CRITICAL":
+            self.last_avoid_direction = 0
+            return MotionCommand(
+                mode="OBSTACLE_STOP",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason="obstacle_critical",
+                command="S",
+                error=error,
+            )
+
+        if threat != "BLOCKED":
+            return None
+
+        if not cfg.avoid_enabled:
+            return self._obstacle_stop(state, "obstacle_avoid_disabled")
+        if state.obstacle_stable_frames < max(1, cfg.confirm_frames):
+            return self._obstacle_stop(state, "obstacle_unstable")
+        if not state.line_valid or (state.lane_type or "").lower() == "unreliable":
+            return self._obstacle_stop(state, "obstacle_lane_unreliable")
+        if state.obstacle_center_offset is None:
+            return self._obstacle_stop(state, "obstacle_no_offset")
+
+        direction = self._avoid_direction(state)
+        if direction == 0:
+            return self._obstacle_stop(state, "obstacle_direction_unknown")
+
+        self.last_avoid_direction = direction
+        vx = max(0, int(cfg.avoid_vx))
+        vy = int(direction * abs(int(cfg.avoid_vy)))
+        lane_error = state.lane_offset or 0.0
+        wz = int(round(clamp(lane_error * cfg.avoid_wz_kp, -cfg.avoid_wz_limit, cfg.avoid_wz_limit)))
+        return MotionCommand(
+            mode="AVOID",
+            speed=vx,
+            vx=vx,
+            vy=vy,
+            wz=wz,
+            traffic_light=state.traffic_light,
+            reason="obstacle_avoid_right" if direction > 0 else "obstacle_avoid_left",
+            command=f"V {vx} {vy} {wz}",
+            error=state.obstacle_center_offset or 0.0,
+        )
+
+    def _avoid_direction(self, state: PerceptionState) -> int:
+        cfg = self.obstacle_config
+        obstacle_offset = state.obstacle_center_offset
+        if obstacle_offset is None:
+            return 0
+        lane_offset = state.lane_offset or 0.0
+        relative_offset = obstacle_offset - lane_offset
+        threshold = max(0.0, float(cfg.side_threshold))
+        if relative_offset < -threshold:
+            return 1
+        if relative_offset > threshold:
+            return -1
+        if self.last_avoid_direction:
+            return self.last_avoid_direction
+        default_direction = (cfg.center_default_direction or "").strip().upper()
+        if default_direction == "RIGHT":
+            return 1
+        if default_direction == "LEFT":
+            return -1
+        return 0
+
+    def _obstacle_stop(self, state: PerceptionState, reason: str) -> MotionCommand:
+        self.last_avoid_direction = 0
+        return MotionCommand(
+            mode="OBSTACLE_STOP",
+            speed=0.0,
+            traffic_light=state.traffic_light,
+            reason=reason,
+            command="S",
+            error=state.obstacle_center_offset or 0.0,
+        )
+
+    def _apply_obstacle_watch_limit(self, motion: MotionCommand, state: PerceptionState) -> MotionCommand:
+        cfg = self.obstacle_config
+        if not cfg.enabled or not state.obstacle_present:
+            return motion
+        threat = (state.obstacle_threat_level or state.obstacle_state or "CLEAR").upper()
+        if threat != "WATCH":
+            return motion
+        limit = max(0, int(cfg.watch_speed_limit))
+        if motion.speed <= limit:
+            return motion
+        speed = limit
+        wz = int(motion.wz or 0)
+        return MotionCommand(
+            mode=motion.mode,
+            speed=speed,
+            angle=motion.angle,
+            vx=speed,
+            vy=motion.vy,
+            wz=motion.wz,
+            traffic_light=motion.traffic_light,
+            reason=f"{motion.reason}|obstacle_watch",
+            command=f"V {speed} {int(round(motion.vy))} {wz}",
+            error=motion.error,
         )
 
     def _follow_command(self, state: PerceptionState) -> MotionCommand | None:

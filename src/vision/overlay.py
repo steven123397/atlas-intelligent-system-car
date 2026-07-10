@@ -135,6 +135,58 @@ def draw_control_overlay(
     return out
 
 
+def draw_obstacle_overlay(
+    frame: np.ndarray,
+    present: bool = False,
+    label: str = "",
+    confidence: float = 0.0,
+    center_offset: Optional[float] = None,
+    side: str = "UNKNOWN",
+    distance_level: str = "UNKNOWN",
+    threat_level: str = "CLEAR",
+) -> np.ndarray:
+    h, w = frame.shape[:2]
+    out = frame.copy()
+
+    color = (0, 255, 0)
+    threat = (threat_level or "CLEAR").upper()
+    if threat == "WATCH":
+        color = (0, 255, 255)
+    elif threat == "BLOCKED":
+        color = (0, 128, 255)
+    elif threat == "CRITICAL":
+        color = (0, 0, 255)
+
+    x0 = max(5, w - 315)
+    y0 = 5
+    cv2.rectangle(out, (x0, y0), (w - 5, y0 + 82), (0, 0, 0), -1)
+    cv2.putText(out, f"OBSTACLE: {threat}", (x0 + 10, y0 + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+    if present:
+        offset_text = "N/A" if center_offset is None else f"{center_offset:.2f}"
+        name = label[:14] if label else "object"
+        cv2.putText(
+            out,
+            f"{name} {confidence:.2f} {side}",
+            (x0 + 10, y0 + 48),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            (255, 255, 255),
+            1,
+        )
+        cv2.putText(
+            out,
+            f"dist: {distance_level}  off: {offset_text}",
+            (x0 + 10, y0 + 70),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            (220, 220, 220),
+            1,
+        )
+    else:
+        cv2.putText(out, "clear", (x0 + 10, y0 + 52), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (220, 220, 220), 1)
+    return out
+
+
 def draw_yolo_overlay(frame: np.ndarray, detections: list) -> np.ndarray:
     from src.vision.yolo_postprocess import draw_detections
     return draw_detections(frame, detections)

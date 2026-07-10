@@ -21,7 +21,7 @@ if PROJECT_ROOT not in sys.path:
 from src.comm.dry_run_comm import DryRunComm
 from src.comm.stm32_serial import Stm32Serial
 from src.control.control_tick import ControlTick, ControlTickConfig
-from src.control.decision import DecisionEngine, FollowControlConfig, VisionState
+from src.control.decision import DecisionEngine, FollowControlConfig, ObstacleControlConfig, VisionState
 from src.control.motion_command import MotionCommand
 from src.control.state import DetectionSnapshot, FramePacket
 from src.control.state_estimator import StateEstimator, StateEstimatorConfig
@@ -32,11 +32,12 @@ from src.utils.runtime_log import RuntimeLogRecord, RuntimeRecorder
 from src.vision.frame_source import FrameSource
 from src.vision.follow_car import FollowCarRecognizer
 from src.vision.lane_detector import LaneDetector, LaneDetectorConfig
+from src.vision.obstacle import ObstacleRecognizer
 from src.vision.traffic_light import TrafficLightRecognizer
 from src.vision.yolo_detector import YoloDetector
 from src.vision.yolo_postprocess import draw_detections
 from src.vision.debug_streamer import DebugStreamer
-from src.vision.overlay import draw_lane_overlay, draw_control_overlay
+from src.vision.overlay import draw_lane_overlay, draw_control_overlay, draw_obstacle_overlay
 
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -137,6 +138,16 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "follow_lane_weight": 0.65,
         "follow_lead_weight": 0.35,
         "follow_angle_limit": 35,
+        "obstacle_enabled": True,
+        "obstacle_avoid_enabled": True,
+        "obstacle_avoid_vx": 120,
+        "obstacle_avoid_vy": 180,
+        "obstacle_avoid_wz_limit": 120,
+        "obstacle_avoid_wz_kp": 160.0,
+        "obstacle_watch_speed_limit": 180,
+        "obstacle_side_threshold": 0.15,
+        "obstacle_confirm_frames": 2,
+        "obstacle_center_default_direction": "RIGHT",
     },
     "traffic_light": {
         "stable_frames": 3,
@@ -165,6 +176,29 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "mid_area_ratio": 0.02,
         "near_area_ratio": 0.10,
         "too_close_area_ratio": 0.22,
+    },
+    "obstacle": {
+        "enabled": True,
+        "labels": [
+            "obstacle",
+            "cone",
+            "block",
+            "box",
+            "person",
+        ],
+        "min_confidence": 0.30,
+        "hold_frames": 3,
+        "lateral_limit": 0.95,
+        "corridor_half_width": 0.45,
+        "roi_bottom_min_ratio": 0.45,
+        "side_threshold": 0.15,
+        "mid_height_ratio": 0.16,
+        "near_height_ratio": 0.30,
+        "too_close_height_ratio": 0.48,
+        "mid_area_ratio": 0.025,
+        "near_area_ratio": 0.10,
+        "too_close_area_ratio": 0.22,
+        "critical_bottom_ratio": 0.82,
     },
     "serial": {
         "comm": "dry-run",
@@ -410,6 +444,22 @@ def make_follow_control_config(cfg: Dict[str, Any]) -> FollowControlConfig:
     )
 
 
+def make_obstacle_control_config(cfg: Dict[str, Any]) -> ObstacleControlConfig:
+    control = cfg["control"]
+    return ObstacleControlConfig(
+        enabled=bool(control.get("obstacle_enabled", True)),
+        avoid_enabled=bool(control.get("obstacle_avoid_enabled", True)),
+        avoid_vx=int(control.get("obstacle_avoid_vx", 120)),
+        avoid_vy=int(control.get("obstacle_avoid_vy", 180)),
+        avoid_wz_limit=int(control.get("obstacle_avoid_wz_limit", 120)),
+        avoid_wz_kp=float(control.get("obstacle_avoid_wz_kp", 160.0)),
+        watch_speed_limit=int(control.get("obstacle_watch_speed_limit", 180)),
+        side_threshold=float(control.get("obstacle_side_threshold", 0.15)),
+        confirm_frames=int(control.get("obstacle_confirm_frames", 2)),
+        center_default_direction=str(control.get("obstacle_center_default_direction", "RIGHT")),
+    )
+
+
 def is_unsafe_serial_status(status: str) -> bool:
     return status in {"ERR", "timeout", "UNKNOWN"}
 
@@ -561,7 +611,7 @@ def start_control_repeater_if_needed(comm, logger, cfg: Dict[str, Any]) -> Contr
 
 def can_repeat_motion_command(command: str, motion: MotionCommand) -> bool:
     mode = (motion.mode or "").upper()
-    if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW"}:
+    if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW", "AVOID"}:
         return False
     return command.strip().upper().startswith("V ")
 
@@ -772,6 +822,7 @@ def main() -> int:
         )
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
         follow_car = FollowCarRecognizer(**cfg["follow_car"])
+        obstacle = ObstacleRecognizer(**cfg["obstacle"])
         lane = make_lane_detector(cfg)
         state_estimator = StateEstimator(make_state_estimator_config(cfg))
         control_tick = ControlTick(make_control_tick_config(cfg))
@@ -780,6 +831,7 @@ def main() -> int:
             lane_deadband=float(cfg["control"]["lane_deadband"]),
             tracking_config=make_tracking_config(cfg),
             follow_config=make_follow_control_config(cfg),
+            obstacle_config=make_obstacle_control_config(cfg),
         )
         source = FrameSource(
             source=cfg["runtime"]["source"],
@@ -858,6 +910,7 @@ def main() -> int:
             traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
             lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
+            obstacle_state = obstacle.update(frame_packet.image, detection_snapshot.detections)
             lane_offset = lane.detect(frame_packet.image)
             lane_confidence = getattr(lane, "confidence", 0.0)
             lane_type = getattr(lane, "line_type", "unknown")
@@ -883,6 +936,7 @@ def main() -> int:
                 traffic_confidence=0.0,
                 lane_confidence=lane_confidence,
                 lead_car_state=lead_car_state,
+                obstacle_state=obstacle_state,
             )
             motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
@@ -929,6 +983,17 @@ def main() -> int:
                     ),
                     lead_car_distance_level=lead_car_state.distance_level,
                     lead_car_confidence=round(float(lead_car_state.confidence), 6),
+                    obstacle_present=obstacle_state.present,
+                    obstacle_label=obstacle_state.label,
+                    obstacle_confidence=round(float(obstacle_state.confidence), 6),
+                    obstacle_center_offset=(
+                        None
+                        if obstacle_state.center_offset is None
+                        else round(float(obstacle_state.center_offset), 6)
+                    ),
+                    obstacle_side=obstacle_state.side,
+                    obstacle_distance_level=obstacle_state.distance_level,
+                    obstacle_threat_level=obstacle_state.threat_level,
                     behavior_mode=motion.mode,
                     motion_error=round(float(motion.error), 6),
                     motion_angle=round(float(motion.angle), 6),
@@ -960,6 +1025,16 @@ def main() -> int:
             if need_debug:
                 debug_frame = frame_packet.image.copy()
                 debug_frame = draw_detections(debug_frame, detection_snapshot.detections)
+                debug_frame = draw_obstacle_overlay(
+                    debug_frame,
+                    present=obstacle_state.present,
+                    label=obstacle_state.label,
+                    confidence=float(obstacle_state.confidence),
+                    center_offset=obstacle_state.center_offset,
+                    side=obstacle_state.side,
+                    distance_level=obstacle_state.distance_level,
+                    threat_level=obstacle_state.threat_level,
+                )
                 debug_frame = draw_control_overlay(
                     debug_frame,
                     mode=motion.mode or "",
