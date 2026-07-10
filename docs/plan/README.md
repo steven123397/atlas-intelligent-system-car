@@ -18,6 +18,7 @@
 | 文档 | 用途 |
 | --- | --- |
 | `control_implementation_plan.md` | 串口控制、循迹、红绿灯决策的实现状态和后续计划。 |
+| `lane_segmentation_geometry_plan.md` | 轻量分割、单边线模式和几何后端的新循迹方案。 |
 | `runtime_pipeline_implementation_plan.md` | 上位机运行流水线、结构化日志、状态层、控制节拍和后续 Worker 拆分计划。 |
 
 ## 使用规则

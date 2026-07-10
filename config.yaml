@@ -6,6 +6,20 @@ runtime:
   show: false
   save_debug: null
 
+lane:
+  # Legacy Band near-field deployment baseline. Tune only from saved camera dry-runs.
+  roi_top_ratio: 0.52
+  roi_bottom_ratio: 0.98
+  scan_band_count: 7
+  scan_far_ratio: 0.35
+  scan_near_ratio: 0.96
+  lane_width_ratio: 0.70
+  lane_width_min_ratio: 0.30
+  lane_width_max_ratio: 0.92
+  center_smoothing_alpha: 0.55
+  history_omega: 0.35
+  max_pair_edge_history_delta_ratio: 0.22
+
 model:
   path: /home/HwHiAiUser/intelligent-car/models/traffic_light.om
   labels: /home/HwHiAiUser/intelligent-car/models/traffic_light_labels.txt
@@ -23,6 +37,7 @@ control:
   max_turn_angle: 90
   lane_deadband: 0.08
   red_stop: true
+  speed_scale: 1.15
   base_speed: 500
   yellow_base_speed: 300
   unknown_base_speed: 250
@@ -32,15 +47,15 @@ control:
   kp: 100.0
   kd: 8.0
   slow_ratio: 0.65
-  angle_limit: 60
+  angle_limit: 45
   large_error_threshold: 0.25
   curve_error_threshold: 0.10
-  curve_min_angle: 24
-  curve_boost_full_error: 0.22
+  curve_min_angle: 18
+  curve_boost_full_error: 0.32
   curve_hold_time: 0.6
   curve_hold_speed: 260
   vector_kp: 8.0
-  wz_limit: 400
+  wz_limit: 320
   vx_straight: 340
   vx_small_turn: 300
   vx_medium_turn: 240
@@ -62,6 +77,9 @@ control:
   angle_rate_limit: 40
   wz_rate_limit: 240
   speed_rate_limit: 80
+  low_confidence_threshold: 0.7
+  low_confidence_speed_limit: 220
+  low_confidence_wz_limit: 260
   send_interval: 0.05
   red_stop_interval: 0.3
   lane_keepalive_interval: 0.05

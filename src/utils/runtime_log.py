@@ -15,6 +15,11 @@ class RuntimeLogRecord:
     traffic_raw: str = "UNKNOWN"
     traffic_stable: str = "UNKNOWN"
     lane_offset: float | None = None
+    lane_type: str = "unknown"
+    lane_confidence: float = 0.0
+    lane_width: float | None = None
+    lane_reason: str = ""
+    lane_rejected_votes: int = 0
     line_valid: bool = False
     lead_car_present: bool = False
     lead_car_offset: float | None = None

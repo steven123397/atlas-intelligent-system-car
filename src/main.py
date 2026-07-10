@@ -7,6 +7,7 @@ import signal
 import sys
 import threading
 import time
+from dataclasses import asdict
 from typing import Any, Dict
 
 import cv2
@@ -30,10 +31,12 @@ from src.utils.logger import setup_logger
 from src.utils.runtime_log import RuntimeLogRecord, RuntimeRecorder
 from src.vision.frame_source import FrameSource
 from src.vision.follow_car import FollowCarRecognizer
-from src.vision.lane_detector import LaneDetector
+from src.vision.lane_detector import LaneDetector, LaneDetectorConfig
 from src.vision.traffic_light import TrafficLightRecognizer
 from src.vision.yolo_detector import YoloDetector
 from src.vision.yolo_postprocess import draw_detections
+from src.vision.debug_streamer import DebugStreamer
+from src.vision.overlay import draw_lane_overlay, draw_control_overlay
 
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -45,7 +48,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "show": False,
         "save_debug": None,
         "runtime_log": None,
+        "web_stream": False,
+        "web_port": 8080,
+        "web_fps": 15,
+        "web_quality": 60,
     },
+    "lane": asdict(LaneDetectorConfig()),
     "model": {
         "path": None,
         "labels": None,
@@ -58,6 +66,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "no_detector_ok": True,
     },
     "control": {
+        "speed_scale": 1.0,
         "safe_speed": 0.25,
         "max_speed_int": 1000,
         "max_turn_angle": 90,
@@ -70,6 +79,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "speed_max": 450,
         "kp": 100.0,
         "kd": 8.0,
+        "kp_curve_boost": 1.6,
+        "kp_low_conf_mult": 0.6,
         "slow_ratio": 0.65,
         "angle_limit": 60,
         "large_error_threshold": 0.25,
@@ -98,11 +109,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "line_lost_timeout": 0.2,
         "unknown_timeout": 1.0,
         "error_filter_alpha": 0.6,
+        "error_filter_alpha_low_conf": 0.35,
         "max_error_step": 0.18,
+        "max_error_step_low_conf": 0.10,
         "angle_deadband": 3,
         "angle_rate_limit": 40,
         "wz_rate_limit": 240,
         "speed_rate_limit": 80,
+        "low_confidence_threshold": 0.7,
         "frame_stale_timeout": 0.5,
         "perception_stale_timeout": 0.5,
         "send_interval": 0.05,
@@ -176,6 +190,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--save-debug")
     parser.add_argument("--runtime-log")
+    parser.add_argument("--web-stream", action="store_true")
+    parser.add_argument("--web-port", type=int)
+    parser.add_argument("--web-fps", type=float)
 
     parser.add_argument("--model")
     parser.add_argument("--labels")
@@ -185,6 +202,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input-width", type=int)
     parser.add_argument("--input-height", type=int)
     parser.add_argument("--no-detector-ok", action="store_true")
+    parser.add_argument("--disable-detector", action="store_true")
 
     parser.add_argument("--comm", choices=["dry-run", "serial"])
     parser.add_argument("--serial")
@@ -198,6 +216,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-speed-int", type=int)
     parser.add_argument("--max-turn-angle", type=int)
     parser.add_argument("--lane-deadband", type=float)
+    parser.add_argument("--speed-scale", type=float, help="Speed multiplier for auto-tracking (1.0 = default, 1.2 = 20%% faster, etc.)")
     return parser.parse_args()
 
 
@@ -224,6 +243,12 @@ def build_config(args: argparse.Namespace) -> Dict[str, Any]:
         overrides["runtime"]["save_debug"] = args.save_debug
     if args.runtime_log is not None:
         overrides["runtime"]["runtime_log"] = args.runtime_log
+    if args.web_stream:
+        overrides["runtime"]["web_stream"] = True
+    if args.web_port is not None:
+        overrides["runtime"]["web_port"] = args.web_port
+    if args.web_fps is not None:
+        overrides["runtime"]["web_fps"] = args.web_fps
 
     if args.model is not None:
         overrides["model"]["path"] = args.model
@@ -240,6 +265,10 @@ def build_config(args: argparse.Namespace) -> Dict[str, Any]:
     if args.input_height is not None:
         overrides["model"]["input_height"] = args.input_height
     if args.no_detector_ok:
+        overrides["model"]["no_detector_ok"] = True
+    if args.disable_detector:
+        overrides["model"]["enabled"] = False
+        overrides["model"]["path"] = None
         overrides["model"]["no_detector_ok"] = True
 
     if args.comm is not None:
@@ -260,6 +289,8 @@ def build_config(args: argparse.Namespace) -> Dict[str, Any]:
         overrides["control"]["angle_limit"] = args.max_turn_angle
     if args.lane_deadband is not None:
         overrides["control"]["lane_deadband"] = args.lane_deadband
+    if args.speed_scale is not None:
+        overrides["control"]["speed_scale"] = args.speed_scale
 
     return deep_update(cfg, {key: value for key, value in overrides.items() if value})
 
@@ -276,9 +307,18 @@ def make_comm(cfg: Dict[str, Any]):
     return DryRunComm(min_send_interval=float(serial_cfg.get("min_send_interval", 0.05)))
 
 
+def make_lane_detector(cfg: Dict[str, Any]) -> LaneDetector:
+    """Build the Legacy Band detector from deployable YAML configuration."""
+    defaults = asdict(LaneDetectorConfig())
+    lane_cfg = cfg.get("lane", {})
+    values = {key: lane_cfg[key] for key in defaults if key in lane_cfg}
+    return LaneDetector(config=LaneDetectorConfig(**values))
+
+
 def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
     control = cfg["control"]
     return TrackingConfig(
+        speed_scale=float(control.get("speed_scale", 1.0)),
         base_speed=int(control["base_speed"]),
         yellow_base_speed=int(control["yellow_base_speed"]),
         unknown_base_speed=int(control["unknown_base_speed"]),
@@ -287,6 +327,8 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         speed_max=int(control["speed_max"]),
         kp=float(control["kp"]),
         kd=float(control["kd"]),
+        kp_curve_boost=float(control.get("kp_curve_boost", 1.6)),
+        kp_low_conf_mult=float(control.get("kp_low_conf_mult", 0.6)),
         slow_ratio=float(control["slow_ratio"]),
         angle_limit=int(control["angle_limit"]),
         large_error_threshold=float(control["large_error_threshold"]),
@@ -315,11 +357,16 @@ def make_tracking_config(cfg: Dict[str, Any]) -> TrackingConfig:
         line_lost_timeout=float(control["line_lost_timeout"]),
         unknown_timeout=0.0,
         error_filter_alpha=float(control.get("error_filter_alpha", 0.45)),
+        error_filter_alpha_low_conf=float(control.get("error_filter_alpha_low_conf", 0.35)),
         max_error_step=float(control.get("max_error_step", 0.12)),
+        max_error_step_low_conf=float(control.get("max_error_step_low_conf", 0.10)),
         angle_deadband=int(control.get("angle_deadband", 3)),
         angle_rate_limit=int(control.get("angle_rate_limit", 40)),
         wz_rate_limit=int(control.get("wz_rate_limit", 240)),
         speed_rate_limit=int(control.get("speed_rate_limit", 80)),
+        low_confidence_threshold=float(control.get("low_confidence_threshold", 0.7)),
+        low_confidence_speed_limit=int(control.get("low_confidence_speed_limit", 220)),
+        low_confidence_wz_limit=int(control.get("low_confidence_wz_limit", 260)),
     )
 
 
@@ -348,6 +395,7 @@ def make_follow_control_config(cfg: Dict[str, Any]) -> FollowControlConfig:
     control = cfg["control"]
     return FollowControlConfig(
         enabled=bool(control.get("follow_enabled", True)),
+        speed_scale=float(control.get("speed_scale", 1.0)),
         near_speed=int(control.get("follow_near_speed", 250)),
         mid_speed=int(control.get("follow_mid_speed", 320)),
         far_speed=int(control.get("follow_far_speed", 420)),
@@ -702,6 +750,7 @@ def main() -> int:
 
     detector = None
     source = None
+    streamer = None
     comm_open = False
     heartbeat = None
     control_repeater = None
@@ -710,19 +759,20 @@ def main() -> int:
     frame_count = 0
     try:
         model_cfg = cfg["model"]
+        detector_enabled = bool(model_cfg.get("enabled", True))
         detector = YoloDetector(
-            model_path=model_cfg["path"],
+            model_path=model_cfg["path"] if detector_enabled else None,
             labels_path=model_cfg["labels"],
             class_num=int(model_cfg["class_num"]),
             input_shape=(int(model_cfg["input_height"]), int(model_cfg["input_width"])),
             conf_thres=float(model_cfg["conf_thres"]),
             iou_thres=float(model_cfg["iou_thres"]),
             device_id=int(model_cfg["device_id"]),
-            no_detector_ok=bool(model_cfg["no_detector_ok"]),
+            no_detector_ok=bool(model_cfg["no_detector_ok"]) or not detector_enabled,
         )
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
         follow_car = FollowCarRecognizer(**cfg["follow_car"])
-        lane = LaneDetector()
+        lane = make_lane_detector(cfg)
         state_estimator = StateEstimator(make_state_estimator_config(cfg))
         control_tick = ControlTick(make_control_tick_config(cfg))
         decision = DecisionEngine(
@@ -737,6 +787,15 @@ def main() -> int:
             camera_id=int(cfg["runtime"]["camera_id"]),
         )
         warm_up_detector_if_needed(detector, cfg, logger)
+
+        if bool(cfg["runtime"].get("web_stream", False)):
+            streamer = DebugStreamer(
+                port=int(cfg["runtime"].get("web_port", 8080)),
+                fps_target=float(cfg["runtime"].get("web_fps", 15)),
+                quality=int(cfg["runtime"].get("web_quality", 60)),
+            )
+            streamer.start()
+            logger.info("web stream started on port %d", streamer.port)
 
         comm.open()
         comm_open = True
@@ -800,12 +859,29 @@ def main() -> int:
             traffic_raw = getattr(traffic, "last_instant", traffic_state)
             lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
             lane_offset = lane.detect(frame_packet.image)
+            lane_confidence = getattr(lane, "confidence", 0.0)
+            lane_type = getattr(lane, "line_type", "unknown")
+            lane_left = getattr(lane, "left_x", None)
+            lane_right = getattr(lane, "right_x", None)
+            lane_debug = getattr(lane, "last_debug", None)
+            lane_width = getattr(lane_debug, "lane_width", None)
+            lane_reason = str(getattr(lane_debug, "reason", "") or "")
+            lane_rejected_votes = int(getattr(lane_debug, "rejected_votes", 0) or 0)
+            lane_left_curve = getattr(lane_debug, "left_curve", None)
+            lane_right_curve = getattr(lane_debug, "right_curve", None)
+            lane_center_curve = getattr(lane_debug, "center_curve", None)
+            lane_control_x = getattr(lane_debug, "control_x", None)
+            lane_control_y = getattr(lane_debug, "control_y", None)
             state = state_estimator.update(
                 frame=frame_packet,
                 detection=detection_snapshot,
                 traffic_light=traffic_state,
                 lane_offset=lane_offset,
                 image_width=int(frame_packet.image.shape[1]),
+                lane_type=lane_type,
+                lane_reason=lane_reason,
+                traffic_confidence=0.0,
+                lane_confidence=lane_confidence,
                 lead_car_state=lead_car_state,
             )
             motion = decision.decide(state)
@@ -839,6 +915,11 @@ def main() -> int:
                     traffic_raw=traffic_raw,
                     traffic_stable=traffic_state,
                     lane_offset=None if lane_offset is None else round(float(lane_offset), 6),
+                    lane_type=lane_type,
+                    lane_confidence=round(float(lane_confidence), 6),
+                    lane_width=None if lane_width is None else round(float(lane_width), 3),
+                    lane_reason=lane_reason,
+                    lane_rejected_votes=lane_rejected_votes,
                     line_valid=lane_offset is not None,
                     lead_car_present=lead_car_state.present,
                     lead_car_offset=(
@@ -875,8 +956,39 @@ def main() -> int:
             )
 
             debug_frame = None
-            if cfg["runtime"]["show"] or cfg["runtime"]["save_debug"]:
-                debug_frame = draw_detections(frame_packet.image, detection_snapshot.detections)
+            need_debug = cfg["runtime"]["show"] or cfg["runtime"]["save_debug"] or streamer is not None
+            if need_debug:
+                debug_frame = frame_packet.image.copy()
+                debug_frame = draw_detections(debug_frame, detection_snapshot.detections)
+                debug_frame = draw_control_overlay(
+                    debug_frame,
+                    mode=motion.mode or "",
+                    vx=float(motion.speed or 0),
+                    wz=float(motion.wz or 0),
+                    error=float(motion.error or 0),
+                    angle=float(motion.angle or 0),
+                    reason=motion.reason or "",
+                )
+                debug_frame = draw_lane_overlay(
+                    debug_frame,
+                    lane_offset=lane_offset,
+                    lane_valid=lane_offset is not None,
+                    left_x=lane_left,
+                    right_x=lane_right,
+                    line_type=lane_type,
+                    confidence=float(lane_confidence),
+                    lane_width=None if lane_width is None else float(lane_width),
+                    reason=lane_reason,
+                    rejected_votes=lane_rejected_votes,
+                    left_curve=lane_left_curve,
+                    right_curve=lane_right_curve,
+                    center_curve=lane_center_curve,
+                    control_point=(
+                        None
+                        if lane_control_x is None or lane_control_y is None
+                        else (float(lane_control_x), int(lane_control_y))
+                    ),
+                )
             if cfg["runtime"]["save_debug"]:
                 os.makedirs(cfg["runtime"]["save_debug"], exist_ok=True)
                 debug_dir = cfg["runtime"]["save_debug"]
@@ -891,6 +1003,8 @@ def main() -> int:
                 cv2.imshow("intelligent-car", debug_frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+            if streamer is not None and debug_frame is not None:
+                streamer.update(debug_frame)
 
             frame_count += 1
             if max_frames and frame_count >= max_frames:
@@ -924,6 +1038,8 @@ def main() -> int:
                 heartbeat.stop()
             send_safe_stop(comm, logger, "exit")
             leave_serial_mode_if_needed(comm, logger, cfg)
+        if streamer is not None:
+            streamer.stop()
         if source is not None:
             source.release()
         if detector is not None:

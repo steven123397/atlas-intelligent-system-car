@@ -14,6 +14,7 @@ VisionState = PerceptionState
 @dataclass
 class FollowControlConfig:
     enabled: bool = True
+    speed_scale: float = 1.0
     near_speed: int = 250
     mid_speed: int = 320
     far_speed: int = 420
@@ -39,7 +40,13 @@ class DecisionEngine:
         self.lane_deadband = lane_deadband
         self.comm_error = False
         self.tracking = TrackingController(tracking_config)
-        self.follow_config = follow_config or FollowControlConfig()
+        follow_cfg = follow_config or FollowControlConfig()
+        fscale = max(0.1, float(follow_cfg.speed_scale))
+        follow_cfg.near_speed = int(round(follow_cfg.near_speed * fscale))
+        follow_cfg.mid_speed = int(round(follow_cfg.mid_speed * fscale))
+        follow_cfg.far_speed = int(round(follow_cfg.far_speed * fscale))
+        follow_cfg.unknown_speed = int(round(follow_cfg.unknown_speed * fscale))
+        self.follow_config = follow_cfg
 
     def set_comm_error(self, has_error: bool) -> None:
         self.comm_error = has_error
@@ -72,6 +79,16 @@ class DecisionEngine:
                 speed=0.0,
                 traffic_light=state.traffic_light,
                 reason="line_lost_timeout",
+                command="S",
+                error=state.lane_offset or 0.0,
+            )
+
+        if (state.lane_type or "").lower() == "unreliable":
+            return MotionCommand(
+                mode="LANE_UNRELIABLE",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason=state.lane_reason or "lane_unreliable",
                 command="S",
                 error=state.lane_offset or 0.0,
             )

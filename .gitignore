@@ -1,10 +1,15 @@
 __pycache__/
 *.py[cod]
+*.pyo
 .pytest_cache/
 .venv/
 venv/
 env/
 .env
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 
 logs/
 runs/
@@ -19,8 +24,14 @@ tmp/
 *.mp4
 *.avi
 *.mkv
+*.mov
 
 models/*.om
 models/*.onnx
 models/*.pt
 models/*.pth
+models/atc_artifacts/
+
+tests/lane_debug_out/
+tests/lane_benchmark_component_preview/
+tests/lane_benchmark_preview/

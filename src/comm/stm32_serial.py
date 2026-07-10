@@ -6,6 +6,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from .serial_lease import SerialLease
+
 try:
     import termios
 except ImportError:  # pragma: no cover - Windows local dry-run support
@@ -38,23 +40,32 @@ class Stm32Serial:
         self._rx_buffer = bytearray()
         self._last_send_time = 0.0
         self._io_lock = threading.Lock()
+        self._lease = SerialLease(device)
 
     def open(self) -> None:
         if termios is None:
             raise RuntimeError("termios is unavailable; Stm32Serial must run on Atlas/Linux")
-        self.fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        attrs = termios.tcgetattr(self.fd)
-        baud = self._baud_constant(self.baudrate)
-        attrs[0] = 0
-        attrs[1] = 0
-        attrs[2] = termios.CLOCAL | termios.CREAD | termios.CS8
-        attrs[3] = 0
-        attrs[4] = baud
-        attrs[5] = baud
-        attrs[6][termios.VMIN] = 0
-        attrs[6][termios.VTIME] = 0
-        termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
-        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        self._lease.acquire()
+        try:
+            self.fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+            attrs = termios.tcgetattr(self.fd)
+            baud = self._baud_constant(self.baudrate)
+            attrs[0] = 0
+            attrs[1] = 0
+            attrs[2] = termios.CLOCAL | termios.CREAD | termios.CS8
+            attrs[3] = 0
+            attrs[4] = baud
+            attrs[5] = baud
+            attrs[6][termios.VMIN] = 0
+            attrs[6][termios.VTIME] = 0
+            termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+            termios.tcflush(self.fd, termios.TCIOFLUSH)
+        except Exception:
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
+            self._lease.release()
+            raise
 
     def send_line(self, command: str) -> SerialResult:
         with self._io_lock:
@@ -97,11 +108,14 @@ class Stm32Serial:
             time.sleep(remaining)
 
     def close(self) -> None:
-        if self.fd is not None:
-            try:
-                os.close(self.fd)
-            finally:
-                self.fd = None
+        try:
+            if self.fd is not None:
+                try:
+                    os.close(self.fd)
+                finally:
+                    self.fd = None
+        finally:
+            self._lease.release()
 
     def _readline(self, timeout: float) -> bytes | None:
         if self.fd is None:

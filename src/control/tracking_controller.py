@@ -15,6 +15,7 @@ UNKNOWN = "UNKNOWN"
 
 @dataclass
 class TrackingConfig:
+    speed_scale: float = 1.0
     base_speed: int = 500
     yellow_base_speed: int = 300
     unknown_base_speed: int = 250
@@ -23,6 +24,8 @@ class TrackingConfig:
     speed_max: int = 450
     kp: float = 100.0
     kd: float = 8.0
+    kp_curve_boost: float = 1.6
+    kp_low_conf_mult: float = 0.6
     slow_ratio: float = 0.65
     angle_limit: int = 60
     large_error_threshold: float = 0.25
@@ -51,16 +54,38 @@ class TrackingConfig:
     line_lost_timeout: float = 0.2
     unknown_timeout: float = 1.0
     error_filter_alpha: float = 0.6
+    error_filter_alpha_low_conf: float = 0.35
     max_error_step: float = 0.18
+    max_error_step_low_conf: float = 0.10
     angle_deadband: int = 3
     angle_rate_limit: int = 40
     wz_rate_limit: int = 240
     speed_rate_limit: int = 80
+    low_confidence_threshold: float = 0.7
+    low_confidence_speed_limit: int = 220
+    low_confidence_wz_limit: int = 260
 
 
 class TrackingController:
     def __init__(self, config: Optional[TrackingConfig] = None):
-        self.config = config or TrackingConfig()
+        cfg = config or TrackingConfig()
+        scale = max(0.1, float(cfg.speed_scale))
+        cfg.base_speed = int(round(cfg.base_speed * scale))
+        cfg.yellow_base_speed = int(round(cfg.yellow_base_speed * scale))
+        cfg.unknown_base_speed = int(round(cfg.unknown_base_speed * scale))
+        cfg.min_speed = int(round(cfg.min_speed * scale))
+        cfg.speed_min = int(round(cfg.speed_min * scale))
+        cfg.speed_max = int(round(cfg.speed_max * scale))
+        cfg.curve_hold_speed = int(round(cfg.curve_hold_speed * scale))
+        cfg.vx_straight = int(round(cfg.vx_straight * scale))
+        cfg.vx_small_turn = int(round(cfg.vx_small_turn * scale))
+        cfg.vx_medium_turn = int(round(cfg.vx_medium_turn * scale))
+        cfg.vx_large_turn = int(round(cfg.vx_large_turn * scale))
+        cfg.strafe_speed = int(round(cfg.strafe_speed * scale))
+        cfg.line_lost_search_speed = int(round(cfg.line_lost_search_speed * scale))
+        cfg.low_confidence_speed_limit = int(round(cfg.low_confidence_speed_limit * scale))
+        cfg.speed_rate_limit = max(1, int(round(cfg.speed_rate_limit * scale)))
+        self.config = cfg
         self.last_error = 0.0
         self.last_error_time: float | None = None
         self.line_lost_since: float | None = None
@@ -116,33 +141,36 @@ class TrackingController:
             return self._line_lost_command(traffic, now)
 
         raw_error = self._reject_transient_opposite_error(raw_error, now)
-        error = self._smooth_error(raw_error)
+        error = self._smooth_error(raw_error, confidence)
         self.line_lost_since = None
         base_speed = self._base_speed_for_traffic(traffic)
 
         if abs(error) > self.config.large_error_threshold:
-            return self._large_error_command(error, traffic, base_speed, now)
+            return self._large_error_command(error, traffic, base_speed, now, confidence)
 
         self.large_error_since = None
         reason = "tracking"
         if abs(error) >= self.config.curve_error_threshold:
             reason = "curve_turn_right" if error > 0 else "curve_turn_left"
-        return self._track_vector_command(error, traffic, base_speed, reason, now)
+        return self._track_vector_command(error, traffic, base_speed, reason, now, confidence=confidence)
 
-    def _smooth_error(self, raw_error: float) -> float:
+    def _smooth_error(self, raw_error: float, confidence: float = 1.0) -> float:
         cfg = self.config
         raw_error = float(clamp(raw_error, -1.0, 1.0))
         if self.filtered_error is None:
             self.filtered_error = raw_error
             return raw_error
 
-        max_step = max(0.0, float(cfg.max_error_step))
+        low_conf = float(confidence) < float(cfg.low_confidence_threshold)
+
+        max_step = float(cfg.max_error_step_low_conf) if low_conf else float(cfg.max_error_step)
         delta = raw_error - self.filtered_error
         if max_step > 0:
             delta = float(clamp(delta, -max_step, max_step))
             raw_error = self.filtered_error + delta
 
-        alpha = float(clamp(cfg.error_filter_alpha, 0.0, 1.0))
+        alpha = float(cfg.error_filter_alpha_low_conf) if low_conf else float(cfg.error_filter_alpha)
+        alpha = float(clamp(alpha, 0.0, 1.0))
         self.filtered_error = alpha * raw_error + (1.0 - alpha) * self.filtered_error
         return float(clamp(self.filtered_error, -1.0, 1.0))
 
@@ -174,6 +202,7 @@ class TrackingController:
         traffic: str,
         base_speed: int,
         now: float,
+        confidence: float = 1.0,
     ) -> MotionCommand:
         cfg = self.config
         if self.large_error_since is None:
@@ -201,7 +230,7 @@ class TrackingController:
             )
 
         reason = "large_error_turn_right" if error > 0 else "large_error_turn_left"
-        return self._track_vector_command(error, traffic, base_speed, reason, now, force_angle_limit=True)
+        return self._track_vector_command(error, traffic, base_speed, reason, now, force_angle_limit=True, confidence=confidence)
 
     def _track_vector_command(
         self,
@@ -212,9 +241,10 @@ class TrackingController:
         now: float,
         *,
         force_angle_limit: bool = False,
+        confidence: float = 1.0,
     ) -> MotionCommand:
         cfg = self.config
-        angle_error = self._pd_angle_error(error, now)
+        angle_error = self._pd_angle_error(error, now, confidence)
         if force_angle_limit:
             angle_error = cfg.angle_limit if error > 0 else -cfg.angle_limit
         elif abs(error) >= cfg.curve_error_threshold:
@@ -224,12 +254,22 @@ class TrackingController:
 
         angle_error = int(round(clamp(angle_error, -cfg.angle_limit, cfg.angle_limit)))
         speed, wz = self._vector_from_angle_error(angle_error)
+        speed = min(speed, max(0, int(base_speed)))
+        low_confidence = float(confidence) < float(cfg.low_confidence_threshold)
+        if low_confidence:
+            speed = min(speed, cfg.low_confidence_speed_limit)
+            wz = int(clamp(wz, -cfg.low_confidence_wz_limit, cfg.low_confidence_wz_limit))
         if abs(error) >= cfg.curve_error_threshold or abs(angle_error) >= cfg.vx_medium_angle:
             self.curve_hold_until = max(self.curve_hold_until, now + cfg.curve_hold_time)
             self.curve_direction = 1 if angle_error > 0 else -1 if angle_error < 0 else self.curve_direction
         if now <= self.curve_hold_until:
             speed = min(speed, cfg.curve_hold_speed)
         speed, wz = self._shape_output(speed, wz)
+        speed = min(speed, max(0, int(base_speed)))
+        if low_confidence:
+            speed = min(speed, cfg.low_confidence_speed_limit)
+            wz = int(clamp(wz, -cfg.low_confidence_wz_limit, cfg.low_confidence_wz_limit))
+            self._remember_output(speed, wz)
         mode = self._mode_for_traffic(traffic)
         return MotionCommand(
             mode=mode,
@@ -294,13 +334,29 @@ class TrackingController:
             error=self.last_error,
         )
 
-    def _pd_angle_error(self, error: float, now: float) -> float:
+    def _pd_angle_error(self, error: float, now: float, confidence: float = 1.0) -> float:
+        cfg = self.config
         if self.last_error_time is None:
             derivative = 0.0
         else:
             dt = max(1e-3, now - self.last_error_time)
             derivative = (error - self.last_error) / dt
-        angle_error = self.config.kp * error + self.config.kd * derivative
+
+        abs_err = abs(error)
+        curve_ratio = 0.0
+        if abs_err > cfg.curve_error_threshold and cfg.curve_boost_full_error > cfg.curve_error_threshold:
+            curve_ratio = clamp(
+                (abs_err - cfg.curve_error_threshold) / (cfg.curve_boost_full_error - cfg.curve_error_threshold),
+                0.0,
+                1.0,
+            )
+        kp_scale = 1.0 + (float(cfg.kp_curve_boost) - 1.0) * curve_ratio
+
+        if float(confidence) < float(cfg.low_confidence_threshold):
+            kp_scale *= float(cfg.kp_low_conf_mult)
+
+        kp = cfg.kp * kp_scale
+        angle_error = kp * error + cfg.kd * derivative
         self._remember_error(error, now)
         return angle_error
 

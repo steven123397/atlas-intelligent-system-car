@@ -1,6 +1,6 @@
 # 上位机源码状态
 
-更新时间：2026-07-07
+更新时间：2026-07-09
 
 本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
 
@@ -77,6 +77,8 @@ Atlas 运行目录：
 - `scripts/atlas_run.sh` 已修复为可执行脚本权限，可直接作为 Atlas 入口运行。
 - YOLO 后处理已适配当前 `traffic_light.om` 的多输出结构：优先使用 `[1,25200,6]` decoded output，没有 decoded output 时再解 3 个 YOLO head。
 - 已按下位机最新 `driver(2).md` 核对 dry-run 和测试路径：`--motion-test` 覆盖 `V vx vy wz`，`TEST` 调试结束按建议发送 `DISARM` + `MODE SAFE`，dry-run 会校验 `T/V/W` 参数和范围。
+- 手机 Web 总控已改为“启动锁 + 图像回传 + 自动循迹开关 + 摇杆覆盖”：`remote_control.py` 独占真实串口，启动锁后视觉子进程使用 OpenCV-only dry-run 输出实时画面和 `tmp/auto_latest.jsonl`，总控服务在没有摇杆输入且自动开关开启时转发自动 `V/S`，摇杆输入时临时覆盖。
+- OpenCV 近视角循迹已从单中心竖线升级为左右边界曲线、虚拟中心曲线和近场控制点；`unreliable` 状态会进入 `LANE_UNRELIABLE` 并停车。
 
 ## 4. 已验证内容
 
@@ -118,6 +120,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - `--comm dry-run --serial-test` 能发送 `PING`、`ST`、`S` 并收到 dry-run `OK`。
 - 按 2026-07-07 下位机新协议核对后，正常运行默认启动流程改为 `PING`、`ST`、`MODE RC`、`ARM`、`HB 1`；退出时发送 `S`、`DISARM`。`--motion-test` 和单条运动命令调试继续使用 `MODE TEST`。
 - 摄像头已识别为 `1080P USB Camera`，OpenCV 可通过 `camera_id=0` 读取 `480x640x3` 图像；`camera_id=1` 不可用。
+- 2026-07-09 本地验证：`python -m compileall -q src scripts tests` 通过；`python -m unittest discover -s tests -v` 8 项通过；dry-run HTTP 验证 `ARM -> V -> S -> DISARM` 状态链路通过。
+- 2026-07-09 追加验证：曲线循迹与不可信状态测试共 11 项通过；`--disable-detector` OpenCV-only smoke 通过。
 - 摄像头 dry-run 5 帧验证通过，`lane_offset` 有输出，运行日志包含 `traffic_raw`、`traffic_stable`、`lane_offset`、`motion_command`、`serial_tx`。
 - 摄像头对准红灯 dry-run 30 帧验证通过：15 帧有 YOLO detection，`traffic_raw=RED` 15 帧，`traffic_stable=RED` 24 帧，frame 6 起进入稳定红灯，`RED_STOP` 输出 `S`。
 - 上述摄像头和红灯验证均使用 `--comm dry-run`，未连接或控制 STM32。
@@ -134,6 +138,12 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-08 150 帧实车长跑中车辆一度脱离黑色赛道、驶向大理石地面；日志显示 `lane_valid=149/150`，但 `wz` 大跳变较多，说明视觉侧仍可能把地面边界/杂物误判为赛道线，控制侧也会跟随瞬时左右翻转。已追加保守保护：`LaneDetector` 需要 ROI 底部存在足够黑色赛道支撑，扫描带有效数提高到 3；`TrackingController` 对弯道中的反向误差要求连续 3 帧确认，弯道增强从 24 度渐进到 60 度，弯道保持 0.6s 且限速 260，默认速度降为 `340/300/240/170`，`wz_rate_limit` 降到 240，短时丢线保持上一转向但限制到 `+-160`。运行日志新增 `motion_error`、`motion_angle`、`motion_wz`，用于区分视觉误判和控制映射问题。
 - 2026-07-08 当前右弯入口静态摄像头 dry-run 30 帧验证：`lane_offset` 稳定约 `+0.126`，控制输出稳定 `V 170 0 256`，未出现左右抖动；叠加图中估计车道中心位于画面中心右侧，符合当前右弯入口视角。该结果说明当前单帧识别合理，但长跑仍需观察动态帧中的中心跳变和出赛道后的 fail-safe 行为。
 - 2026-07-08 为复盘右弯中误输出左转的问题，`--save-debug` 已扩展为逐帧循迹 debug 保存：每帧写出 `raw_*.jpg` 原图、`frame_*.jpg` YOLO 叠加图、`lane_*.jpg` 循迹中心/扫描带/候选线叠加图、`lane_masks_*.jpg` ROI + road mask + line mask 组合图。后续实车测试应同时保存 `--runtime-log tmp/<name>.jsonl` 和 `--save-debug tmp/<name>_debug`，否则只能看数值曲线，无法确认错误线段来源。
+- 2026-07-08 根据现场观察，摄像头视角应偏近，避免车辆仍在直道时被远处弯道提前带偏。`LaneDetector` 已将 ROI 顶部下移并裁掉部分远场扫描，加入车道宽度历史、中心突变拒绝和扫描带中心分散过滤，用于拒绝“真实白线 + 地毯边缘”这类宽度不合理或中心不连续的误配。实时 overlay 和 JSONL 新增 `lane_type`、`lane_confidence`、`lane_width`、`lane_reason`、`lane_rejected_votes`，便于现场判断视觉误配还是控制问题。
+- 2026-07-08 文档已明确：本地 `lower_computer/platformio/` 是旧版 PlatformIO 工程，本地 `lower_computer/stm32cubemx-keil/` 也可能是旧快照；下位机最终以同学仓库中的新版 Keil + STM32CubeMX 工程为准。Atlas 有线/无线 SSH、串口和实时图像接入步骤记录在项目根目录 `docs/Atlas接入与联调.md`。
+- 2026-07-08 Atlas 无线链路验证通过：TP-LINK TL-WR802N 已配置为 `SmartCar-Atlas` AP，手机连接后可访问 Atlas `http://192.168.1.100/` 并看到 `ATLAS_OK`。当前 `192.168.1.100/24` 是临时加到 `eth0` 的 secondary 地址，后续需要固化；TP-LINK DHCP 池已改为 `192.168.1.150-192.168.1.199`，避免与 Atlas 静态地址冲突。后续任务整理在项目根目录 `docs/后续任务.md`。
+- 2026-07-08 手机遥控脚本升级并部署到 Atlas：`scripts/remote_control.py` 默认 dry-run，live 后台服务由 `start_phone_remote_live.sh` 或 `install_phone_remote_service.sh` 启动；手机不需要输入命令，只访问 `http://192.168.1.100:9000`。页面打开后不会动车，点击“开始遥控”才打开 `/dev/ttyUSB0` 并发送 `PING/ST/MODE RC/ARM/HB 1`，随后启用 `V vx 0 wz`；取消/急停/退出统一发送 `S/DISARM` 并关闭串口。Atlas 侧已通过 `compileall`、dry-run smoke、dry-run serial-test；`http://192.168.137.100:9000/api/status`、start、move、cancel 接口验证通过。
+- 2026-07-08 已在 Atlas 安装并启用 `smartcar-remote.service`，进程命令为 `/usr/local/miniconda3/bin/python /home/HwHiAiUser/intelligent-car/scripts/remote_control.py --port 9000 --live --serial /dev/ttyUSB0`。当前服务 `active`，监听 `0.0.0.0:9000`，`/api/status` 返回 `dry_run=false active=false comm_open=false`；即后台已就绪但未打开串口，手机网页点击“开始遥控”后才连接开发板并解锁。
+- 2026-07-08 本地追加循迹与控制安全优化：`Stm32Serial` 使用 Linux 文件锁保证 `/dev/ttyUSB0` 只有一个进程持有；手机页面改为互斥 `STOP/MANUAL/AUTO`，模式切换先停车再释放或取得串口；AUTO 由后台服务启动 camera + serial + web-stream 子进程。`LaneDetector` 单线身份优先匹配最近可信左右边界，身份反转需连续 3 帧确认，单线补中心使用历史车道宽度；`TrackingController` 让交通状态基础速度真实限制最终 `vx`，并为单线低置信状态增加 `vx/wz` 上限。本地 7 项 unittest、compileall、主程序 dry-run smoke 和 Web HTTP 模式切换均通过，Atlas 实机串口锁和车辆动态效果待次日验证。
 
 ## 5. 当前风险
 
@@ -147,7 +157,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 | RC 心跳保活 | 已补强 | 正常运行启动独立 `HB` 心跳线程，默认每 200ms 保活，避免视觉推理间隔触发 500ms failsafe。 |
 | 现场闭环 | 未完成 | 尚未在真实赛道验证循迹、红灯停车和恢复行驶。 |
 | Atlas 远程同步 | 本次按用户要求执行 | 2026-07-06 用户明确要求同步远端；后续是否常规恢复仍需用户确认。 |
-| 循迹算法与控制 | 已加保守保护，待现场复测 | 视觉侧已针对黑色地毯、白色边沿线、灰白大理石地面和局部杂物做过滤，并要求 ROI 底部有黑色赛道支撑；控制侧已改为 `V vx 0 wz`、误差滤波、反向误差确认、输出限变、弯道限速保持和安全停车优先；仍需在真实车速、相机角度和障碍物遮挡下复测参数。 |
+| 循迹算法与控制 | 已加近场与连续性保护，待现场复测 | 视觉侧已针对黑色地毯、白色边沿线、灰白大理石地面和局部杂物做过滤，并要求 ROI 底部有黑色赛道支撑；本轮又加入近场优先、车道宽度历史、中心突变拒绝和候选分散过滤；控制侧已改为 `V vx 0 wz`、误差滤波、反向误差确认、输出限变、弯道限速保持和安全停车优先。 |
+| Atlas 接入 | 待现场验证 | 先有线 SSH，再无线 SSH；先 dry-run，再 serial-test 和架空 motion-test，最后 camera + web-stream + runtime-log + save-debug。 |
 | Worker 运行模式 | 基础设施已建，未默认启用 | 当前默认仍是顺序主循环；只有现场确认阻塞或旧帧堆积后再切换。 |
 | 历史文档 | 已清理主入口 | 新文档以 `docs/README.md` 为入口，不再使用旧平铺文档路径。 |
 | 计划文档 | 已补充 | `docs/plan/control_implementation_plan.md` 和 `docs/plan/runtime_pipeline_implementation_plan.md` 可直接指导上位机 agent 开工。 |

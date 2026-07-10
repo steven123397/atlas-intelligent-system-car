@@ -40,7 +40,10 @@ class StateEstimator:
         traffic_light: str,
         lane_offset: float | None,
         image_width: int | None,
+        lane_type: str = "unknown",
+        lane_reason: str = "",
         traffic_confidence: float = 0.0,
+        lane_confidence: float = 0.0,
         lead_car_state: Any = None,
     ) -> PerceptionState:
         now_ms = monotonic_ms()
@@ -51,6 +54,8 @@ class StateEstimator:
         effective_traffic = self._effective_traffic(traffic_light, now_ms)
         health = self._health(detection, frame_age_ms, perception_age_ms)
 
+        combined_confidence = lane_confidence if lane_valid else 0.0
+
         return PerceptionState(
             frame_id=frame.frame_id,
             timestamp_ms=frame.timestamp_ms,
@@ -58,11 +63,13 @@ class StateEstimator:
             perception_age_ms=perception_age_ms,
             lane_valid=lane_valid,
             lane_offset=lane_offset,
+            lane_type=lane_type,
+            lane_reason=lane_reason,
             line_valid=lane_valid,
             image_width=image_width,
             traffic_light=effective_traffic,
             traffic_confidence=traffic_confidence,
-            confidence=traffic_confidence,
+            confidence=combined_confidence,
             lead_car_visible=bool(getattr(lead_car_state, "present", False)),
             lead_car_confidence=float(getattr(lead_car_state, "confidence", 0.0)),
             lead_car_offset=getattr(lead_car_state, "center_offset", None),
