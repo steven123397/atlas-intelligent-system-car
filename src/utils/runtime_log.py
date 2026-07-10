@@ -25,6 +25,12 @@ class RuntimeLogRecord:
     lead_car_offset: float | None = None
     lead_car_distance_level: str = "UNKNOWN"
     lead_car_confidence: float = 0.0
+    obstacle_present: bool = False
+    obstacle_offset: float | None = None
+    obstacle_distance_level: str = "NONE"
+    obstacle_in_path: bool = False
+    obstacle_avoid_direction: str = "NONE"
+    obstacle_confidence: float = 0.0
     behavior_mode: str = ""
     motion_error: float | None = None
     motion_angle: float | None = None

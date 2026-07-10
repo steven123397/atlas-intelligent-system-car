@@ -31,6 +31,7 @@ docs/plan/control_implementation_plan.md
 | `design/runtime_architecture.md` | 当前源码结构、运行环境、主流程和已知技术风险。 |
 | `plan/README.md` | 上位机实施计划索引。 |
 | `plan/control_implementation_plan.md` | 循迹、红绿灯和串口控制实现计划。 |
+| `plan/follow_obstacle_control_plan.md` | 跟车和避障控制链路、优先级、安全边界和验收方式。 |
 | `plan/runtime_pipeline_implementation_plan.md` | 结构化日志、离线回放、状态层、控制节拍和 Worker 拆分计划。 |
 | `status/upper_status.md` | 上位机源码当前状态、验证记录和下一步。 |
 

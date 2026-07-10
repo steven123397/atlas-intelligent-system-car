@@ -28,6 +28,23 @@ class FollowControlConfig:
     angle_limit: int = 35
 
 
+@dataclass
+class ObstacleControlConfig:
+    enabled: bool = True
+    stop_distance_levels: tuple[str, ...] = ("NEAR", "TOO_CLOSE")
+    avoid_distance_levels: tuple[str, ...] = ("MID",)
+    avoid_speed: int = 170
+    avoid_bias: float = 0.28
+    kp: float = 55.0
+    vector_kp: float = 8.0
+    wz_limit: int = 260
+    angle_limit: int = 32
+    angle_deadband: int = 3
+    lane_weight: float = 0.45
+    avoid_weight: float = 0.55
+    require_lane_for_avoid: bool = True
+
+
 class DecisionEngine:
     def __init__(
         self,
@@ -35,6 +52,7 @@ class DecisionEngine:
         lane_deadband: float = 0.08,
         tracking_config: Optional[TrackingConfig] = None,
         follow_config: Optional[FollowControlConfig] = None,
+        obstacle_config: Optional[ObstacleControlConfig] = None,
     ):
         self.safe_speed = safe_speed
         self.lane_deadband = lane_deadband
@@ -47,6 +65,9 @@ class DecisionEngine:
         follow_cfg.far_speed = int(round(follow_cfg.far_speed * fscale))
         follow_cfg.unknown_speed = int(round(follow_cfg.unknown_speed * fscale))
         self.follow_config = follow_cfg
+        obstacle_cfg = obstacle_config or ObstacleControlConfig()
+        obstacle_cfg.avoid_speed = int(round(obstacle_cfg.avoid_speed * fscale))
+        self.obstacle_config = obstacle_cfg
 
     def set_comm_error(self, has_error: bool) -> None:
         self.comm_error = has_error
@@ -68,6 +89,10 @@ class DecisionEngine:
                 reason="red_light",
                 command="S",
             )
+
+        obstacle_motion = self._obstacle_command(state)
+        if obstacle_motion is not None:
+            return obstacle_motion
 
         follow_motion = self._follow_command(state)
         if follow_motion is not None:
@@ -108,6 +133,55 @@ class DecisionEngine:
             line_error=state.lane_offset,
             frame_ok=state.frame_ok,
             comm_error=self.comm_error,
+        )
+
+    def _obstacle_command(self, state: PerceptionState) -> MotionCommand | None:
+        cfg = self.obstacle_config
+        if not cfg.enabled or not state.obstacle_visible or not state.obstacle_in_path:
+            return None
+
+        distance = (state.obstacle_distance_level or "NONE").upper()
+        if distance in {level.upper() for level in cfg.stop_distance_levels}:
+            return MotionCommand(
+                mode="OBSTACLE_STOP",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason=f"obstacle_{distance.lower()}",
+                command="S",
+                error=state.obstacle_offset or 0.0,
+            )
+
+        if distance not in {level.upper() for level in cfg.avoid_distance_levels}:
+            return None
+
+        lane_error = state.lane_offset if state.line_valid else None
+        if lane_error is None and cfg.require_lane_for_avoid:
+            return MotionCommand(
+                mode="OBSTACLE_STOP",
+                speed=0.0,
+                traffic_light=state.traffic_light,
+                reason="obstacle_no_lane",
+                command="S",
+                error=state.obstacle_offset or 0.0,
+            )
+
+        avoid_direction = (state.obstacle_avoid_direction or "").upper()
+        avoid_error = -cfg.avoid_bias if avoid_direction == "LEFT" else cfg.avoid_bias
+        base_lane_error = lane_error if lane_error is not None else 0.0
+        error = cfg.lane_weight * base_lane_error + cfg.avoid_weight * avoid_error
+        angle_error = int(round(clamp(cfg.kp * error, -cfg.angle_limit, cfg.angle_limit)))
+        if abs(angle_error) < cfg.angle_deadband:
+            angle_error = 0
+        wz = int(round(clamp(angle_error * cfg.vector_kp, -cfg.wz_limit, cfg.wz_limit)))
+        return MotionCommand(
+            mode="OBSTACLE_AVOID",
+            speed=cfg.avoid_speed,
+            angle=angle_error,
+            wz=wz,
+            traffic_light=state.traffic_light,
+            reason=f"obstacle_mid_avoid_{avoid_direction.lower() or 'unknown'}",
+            command=f"V {cfg.avoid_speed} 0 {wz}",
+            error=error,
         )
 
     def _follow_command(self, state: PerceptionState) -> MotionCommand | None:

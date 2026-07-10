@@ -98,6 +98,17 @@ control:
   follow_lane_weight: 0.65
   follow_lead_weight: 0.35
   follow_angle_limit: 35
+  obstacle_enabled: true
+  obstacle_avoid_speed: 170
+  obstacle_avoid_bias: 0.28
+  obstacle_kp: 55.0
+  obstacle_vector_kp: 8.0
+  obstacle_wz_limit: 260
+  obstacle_angle_limit: 32
+  obstacle_angle_deadband: 3
+  obstacle_lane_weight: 0.45
+  obstacle_avoid_weight: 0.55
+  obstacle_require_lane_for_avoid: true
 
 traffic_light:
   stable_frames: 3
@@ -124,6 +135,23 @@ follow_car:
   mid_area_ratio: 0.02
   near_area_ratio: 0.10
   too_close_area_ratio: 0.22
+
+obstacle:
+  obstacle_labels:
+    - obstacle
+    - barrier
+    - roadblock
+    - block
+  min_confidence: 0.25
+  hold_frames: 2
+  path_center_offset: 0.42
+  path_bottom_ratio: 0.38
+  mid_height_ratio: 0.10
+  near_height_ratio: 0.26
+  too_close_height_ratio: 0.42
+  mid_area_ratio: 0.015
+  near_area_ratio: 0.07
+  too_close_area_ratio: 0.16
 
 serial:
   comm: dry-run
