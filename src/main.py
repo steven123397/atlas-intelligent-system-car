@@ -148,6 +148,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "obstacle_avoid_vy": 180,
         "obstacle_avoid_wz_limit": 120,
         "obstacle_avoid_wz_kp": 160.0,
+        "obstacle_avoid_clear_frames": 2,
+        "obstacle_rejoin_enabled": True,
+        "obstacle_rejoin_vx": 100,
+        "obstacle_rejoin_vy": 140,
+        "obstacle_rejoin_wz_limit": 120,
+        "obstacle_rejoin_center_threshold": 0.08,
+        "obstacle_rejoin_confirm_frames": 3,
+        "obstacle_rejoin_max_frames": 25,
         "obstacle_watch_speed_limit": 180,
         "obstacle_side_threshold": 0.15,
         "obstacle_confirm_frames": 2,
@@ -461,6 +469,14 @@ def make_obstacle_control_config(cfg: Dict[str, Any]) -> ObstacleControlConfig:
         avoid_vy=int(control.get("obstacle_avoid_vy", 180)),
         avoid_wz_limit=int(control.get("obstacle_avoid_wz_limit", 120)),
         avoid_wz_kp=float(control.get("obstacle_avoid_wz_kp", 160.0)),
+        avoid_clear_frames=int(control.get("obstacle_avoid_clear_frames", 2)),
+        rejoin_enabled=bool(control.get("obstacle_rejoin_enabled", True)),
+        rejoin_vx=int(control.get("obstacle_rejoin_vx", 100)),
+        rejoin_vy=int(control.get("obstacle_rejoin_vy", 140)),
+        rejoin_wz_limit=int(control.get("obstacle_rejoin_wz_limit", 120)),
+        rejoin_center_threshold=float(control.get("obstacle_rejoin_center_threshold", 0.08)),
+        rejoin_confirm_frames=int(control.get("obstacle_rejoin_confirm_frames", 3)),
+        rejoin_max_frames=int(control.get("obstacle_rejoin_max_frames", 25)),
         watch_speed_limit=int(control.get("obstacle_watch_speed_limit", 180)),
         side_threshold=float(control.get("obstacle_side_threshold", 0.15)),
         confirm_frames=int(control.get("obstacle_confirm_frames", 2)),
@@ -619,7 +635,7 @@ def start_control_repeater_if_needed(comm, logger, cfg: Dict[str, Any]) -> Contr
 
 def can_repeat_motion_command(command: str, motion: MotionCommand) -> bool:
     mode = (motion.mode or "").upper()
-    if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW", "AVOID"}:
+    if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW", "AVOID", "REJOIN"}:
         return False
     return command.strip().upper().startswith("V ")
 

@@ -499,8 +499,12 @@ TrackingController 继续只负责正常循迹
 - `BLOCKED` 在车道可靠、状态稳定、绕行方向明确时输出低速 `V vx vy wz` 绕障。
 - `BLOCKED` 在车道不可靠、检测不稳定、方向不明确或绕行开关关闭时输出 `S`。
 - `CRITICAL` 立即输出 `S`。
+- 避障已增加轻量状态机：`TRACK -> AVOIDING -> REJOINING -> TRACK`。
+- 障碍物从 `BLOCKED/CRITICAL` 消失后，不再立即交还循迹；系统会先进入 `REJOINING`，用反向 `vy` 低速回正。
+- `REJOINING` 阶段要求车道可靠；车道不可靠时停车兜底。
+- 当 `lane_offset` 连续多帧回到中心阈值内，或回正超过最大帧数后，退出回正并恢复普通循迹。
 - `DecisionEngine` 中避障优先级位于红灯/运行健康之后、跟车/循迹之前。
-- `ControlTick` 和控制重发线程已允许 `AVOID` 模式的 `V` 指令周期重发。
+- `ControlTick` 和控制重发线程已允许 `AVOID`、`REJOIN` 模式的 `V` 指令周期重发。
 - `RuntimeLogRecord` 已增加障碍物状态字段。
 - Debug overlay 已增加障碍物状态面板。
 - `config.yaml` 已增加障碍物识别阈值和绕障控制参数。
@@ -509,7 +513,7 @@ TrackingController 继续只负责正常循迹
 
 ```text
 src/vision/obstacle.py          障碍物识别与威胁分级
-src/control/decision.py         避障优先级、停车兜底和绕障指令
+src/control/decision.py         避障优先级、停车兜底、绕障和回正状态机
 src/control/state.py            PerceptionState 障碍物字段
 src/control/state_estimator.py  障碍物状态合并
 src/main.py                     主循环接入、日志和 overlay
@@ -529,14 +533,14 @@ tests/test_obstacle_decision.py
 
 ```powershell
 python -m compileall -q src scripts tests
-python -m unittest tests.test_remote_modes tests.test_obstacle tests.test_obstacle_decision -v
+python -m unittest tests.test_remote_modes tests.test_obstacle tests.test_obstacle_decision tests.test_follow_car tests.test_follow_decision -v
 ```
 
 验证结果：
 
 ```text
 compileall 通过
-remote_modes + obstacle + obstacle_decision 共 12 项测试通过
+remote_modes + obstacle + obstacle_decision + follow_car + follow_decision 共 26 项测试通过
 ```
 
 当前本机完整测试限制：
@@ -566,6 +570,13 @@ control:
   obstacle_avoid_vx
   obstacle_avoid_vy
   obstacle_avoid_wz_limit
+  obstacle_avoid_clear_frames
+  obstacle_rejoin_vx
+  obstacle_rejoin_vy
+  obstacle_rejoin_wz_limit
+  obstacle_rejoin_center_threshold
+  obstacle_rejoin_confirm_frames
+  obstacle_rejoin_max_frames
   obstacle_watch_speed_limit
   obstacle_side_threshold
   obstacle_confirm_frames

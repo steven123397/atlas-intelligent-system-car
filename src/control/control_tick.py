@@ -97,7 +97,7 @@ class ControlTick:
     @staticmethod
     def _is_lane_motion(command_text: str, motion: MotionCommand) -> bool:
         mode = (motion.mode or "").upper()
-        if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW", "AVOID"}:
+        if mode not in {"TRACK", "GREEN_GO", "YELLOW_SLOW", "UNKNOWN_SLOW", "LINE_LOST", "FOLLOW", "AVOID", "REJOIN"}:
             return False
         return ControlTick._parse_drive(command_text) is not None
 

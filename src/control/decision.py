@@ -40,6 +40,14 @@ class ObstacleControlConfig:
     avoid_vy: int = 180
     avoid_wz_limit: int = 120
     avoid_wz_kp: float = 160.0
+    avoid_clear_frames: int = 2
+    rejoin_enabled: bool = True
+    rejoin_vx: int = 100
+    rejoin_vy: int = 140
+    rejoin_wz_limit: int = 120
+    rejoin_center_threshold: float = 0.08
+    rejoin_confirm_frames: int = 3
+    rejoin_max_frames: int = 25
     watch_speed_limit: int = 180
     side_threshold: float = 0.15
     confirm_frames: int = 2
@@ -69,12 +77,17 @@ class DecisionEngine:
         self.follow_config = follow_cfg
         self.obstacle_config = obstacle_config or ObstacleControlConfig()
         self.last_avoid_direction = 0
+        self.obstacle_phase = "TRACK"
+        self.obstacle_clear_count = 0
+        self.rejoin_center_count = 0
+        self.rejoin_frame_count = 0
 
     def set_comm_error(self, has_error: bool) -> None:
         self.comm_error = has_error
 
     def decide(self, state: PerceptionState) -> MotionCommand:
         if not state.health.ok:
+            self._reset_obstacle_phase()
             return MotionCommand(
                 mode="ERROR_STOP",
                 speed=0.0,
@@ -83,6 +96,7 @@ class DecisionEngine:
                 command="S",
             )
         if state.traffic_light == "RED":
+            self._reset_obstacle_phase()
             return MotionCommand(
                 mode="RED_STOP",
                 speed=0.0,
@@ -139,16 +153,17 @@ class DecisionEngine:
 
     def _obstacle_command(self, state: PerceptionState) -> MotionCommand | None:
         cfg = self.obstacle_config
-        if not cfg.enabled or not state.obstacle_present:
+        if not cfg.enabled:
+            self._reset_obstacle_phase()
             return None
 
         threat = (state.obstacle_threat_level or state.obstacle_state or "CLEAR").upper()
         if threat in {"CLEAR", "WATCH"}:
-            return None
+            return self._obstacle_clear_command(state)
 
         error = state.obstacle_center_offset or 0.0
         if threat == "CRITICAL":
-            self.last_avoid_direction = 0
+            self._reset_obstacle_phase()
             return MotionCommand(
                 mode="OBSTACLE_STOP",
                 speed=0.0,
@@ -159,7 +174,7 @@ class DecisionEngine:
             )
 
         if threat != "BLOCKED":
-            return None
+            return self._obstacle_clear_command(state)
 
         if not cfg.avoid_enabled:
             return self._obstacle_stop(state, "obstacle_avoid_disabled")
@@ -175,6 +190,10 @@ class DecisionEngine:
             return self._obstacle_stop(state, "obstacle_direction_unknown")
 
         self.last_avoid_direction = direction
+        self.obstacle_phase = "AVOIDING"
+        self.obstacle_clear_count = 0
+        self.rejoin_center_count = 0
+        self.rejoin_frame_count = 0
         vx = max(0, int(cfg.avoid_vx))
         vy = int(direction * abs(int(cfg.avoid_vy)))
         lane_error = state.lane_offset or 0.0
@@ -189,6 +208,89 @@ class DecisionEngine:
             reason="obstacle_avoid_right" if direction > 0 else "obstacle_avoid_left",
             command=f"V {vx} {vy} {wz}",
             error=state.obstacle_center_offset or 0.0,
+        )
+
+    def _obstacle_clear_command(self, state: PerceptionState) -> MotionCommand | None:
+        cfg = self.obstacle_config
+        if self.obstacle_phase == "AVOIDING" and self.last_avoid_direction:
+            self.obstacle_clear_count += 1
+            if self.obstacle_clear_count < max(1, cfg.avoid_clear_frames):
+                return self._avoid_hold_command(state, "obstacle_clear_confirm")
+            if cfg.rejoin_enabled:
+                self.obstacle_phase = "REJOINING"
+                self.rejoin_center_count = 0
+                self.rejoin_frame_count = 0
+                return self._rejoin_command(state)
+            self._reset_obstacle_phase()
+            return None
+
+        if self.obstacle_phase == "REJOINING":
+            return self._rejoin_command(state)
+
+        return None
+
+    def _avoid_hold_command(self, state: PerceptionState, reason: str) -> MotionCommand:
+        cfg = self.obstacle_config
+        direction = self.last_avoid_direction or self._avoid_direction(state) or 1
+        vx = max(0, int(cfg.avoid_vx))
+        vy = int(direction * abs(int(cfg.avoid_vy)))
+        lane_error = state.lane_offset or 0.0
+        wz = int(round(clamp(lane_error * cfg.avoid_wz_kp, -cfg.avoid_wz_limit, cfg.avoid_wz_limit)))
+        return MotionCommand(
+            mode="AVOID",
+            speed=vx,
+            vx=vx,
+            vy=vy,
+            wz=wz,
+            traffic_light=state.traffic_light,
+            reason=reason,
+            command=f"V {vx} {vy} {wz}",
+            error=lane_error,
+        )
+
+    def _rejoin_command(self, state: PerceptionState) -> MotionCommand | None:
+        cfg = self.obstacle_config
+        if not state.line_valid or (state.lane_type or "").lower() == "unreliable":
+            self._reset_obstacle_phase()
+            return self._obstacle_stop(state, "obstacle_rejoin_lane_unreliable")
+
+        lane_error = state.lane_offset
+        if lane_error is None:
+            self._reset_obstacle_phase()
+            return self._obstacle_stop(state, "obstacle_rejoin_no_lane")
+
+        self.rejoin_frame_count += 1
+        if abs(lane_error) <= max(0.0, cfg.rejoin_center_threshold):
+            self.rejoin_center_count += 1
+        else:
+            self.rejoin_center_count = 0
+
+        if self.rejoin_center_count >= max(1, cfg.rejoin_confirm_frames):
+            self._reset_obstacle_phase()
+            return None
+
+        if self.rejoin_frame_count >= max(1, cfg.rejoin_max_frames):
+            self._reset_obstacle_phase()
+            return None
+
+        direction = -(self.last_avoid_direction or 0)
+        if direction == 0:
+            self._reset_obstacle_phase()
+            return None
+
+        vx = max(0, int(cfg.rejoin_vx))
+        vy = int(direction * abs(int(cfg.rejoin_vy)))
+        wz = int(round(clamp(lane_error * cfg.avoid_wz_kp, -cfg.rejoin_wz_limit, cfg.rejoin_wz_limit)))
+        return MotionCommand(
+            mode="REJOIN",
+            speed=vx,
+            vx=vx,
+            vy=vy,
+            wz=wz,
+            traffic_light=state.traffic_light,
+            reason="obstacle_rejoin",
+            command=f"V {vx} {vy} {wz}",
+            error=lane_error,
         )
 
     def _avoid_direction(self, state: PerceptionState) -> int:
@@ -213,7 +315,7 @@ class DecisionEngine:
         return 0
 
     def _obstacle_stop(self, state: PerceptionState, reason: str) -> MotionCommand:
-        self.last_avoid_direction = 0
+        self._reset_obstacle_phase()
         return MotionCommand(
             mode="OBSTACLE_STOP",
             speed=0.0,
@@ -222,6 +324,13 @@ class DecisionEngine:
             command="S",
             error=state.obstacle_center_offset or 0.0,
         )
+
+    def _reset_obstacle_phase(self) -> None:
+        self.last_avoid_direction = 0
+        self.obstacle_phase = "TRACK"
+        self.obstacle_clear_count = 0
+        self.rejoin_center_count = 0
+        self.rejoin_frame_count = 0
 
     def _apply_obstacle_watch_limit(self, motion: MotionCommand, state: PerceptionState) -> MotionCommand:
         cfg = self.obstacle_config
