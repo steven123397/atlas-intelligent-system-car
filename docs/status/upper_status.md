@@ -1,6 +1,6 @@
 # 上位机源码状态
 
-更新时间：2026-07-10
+更新时间：2026-07-13
 
 本文档记录 Atlas 上位机源码当前状态，供直接编写 `upper_computer/src/` 的 agent 接续。
 
@@ -148,14 +148,15 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 - 2026-07-08 已在 Atlas 安装并启用 `smartcar-remote.service`，进程命令为 `/usr/local/miniconda3/bin/python /home/HwHiAiUser/intelligent-car/scripts/remote_control.py --port 9000 --live --serial /dev/ttyUSB0`。当前服务 `active`，监听 `0.0.0.0:9000`，`/api/status` 返回 `dry_run=false active=false comm_open=false`；即后台已就绪但未打开串口，手机网页点击“开始遥控”后才连接开发板并解锁。
 - 2026-07-08 本地追加循迹与控制安全优化：`Stm32Serial` 使用 Linux 文件锁保证 `/dev/ttyUSB0` 只有一个进程持有；手机页面改为互斥 `STOP/MANUAL/AUTO`，模式切换先停车再释放或取得串口；AUTO 由后台服务启动 camera + serial + web-stream 子进程。`LaneDetector` 单线身份优先匹配最近可信左右边界，身份反转需连续 3 帧确认，单线补中心使用历史车道宽度；`TrackingController` 让交通状态基础速度真实限制最终 `vx`，并为单线低置信状态增加 `vx/wz` 上限。本地 7 项 unittest、compileall、主程序 dry-run smoke 和 Web HTTP 模式切换均通过，Atlas 实机串口锁和车辆动态效果待次日验证。
 - 2026-07-10 三类模型 `traffic_follow_obstacle` 已在 Colab 完成训练、独立验证和 ONNX 导出，产物落地为 `D:\codex_project\Intelligent-System-Car\training\artifacts\traffic_follow_obstacle_export.zip`。当前验证结果约为：`all mAP@0.5=0.995 / mAP@0.5:0.95=0.767`，其中 `lead_car=0.800`、`obstacle=0.805`、`traffic_light=0.696`（`mAP@0.5:0.95`）。导出的 ONNX 输入为 `images [1,3,640,640]`，输出为一个 decoded tensor `[1,25200,8]` 加 3 个 YOLO head，已写交接文档 `docs/plan/atlas_traffic_follow_obstacle_handoff.md` 供 Atlas 上位机接手。 
+- 2026-07-13 Atlas 已用 ATC 6.2.RC2 将三类 ONNX 转换为 `models/traffic_follow_obstacle.om`，目标 SoC 为 `Ascend310B4`；`config.yaml` 已切换到新 OM 和三类 labels。新模型加载、预热和 `source none` dry-run 安全流程通过。两张仓库车道测试图均完成推理和后处理，但不包含三类目标、检测数为 0；首张总延迟约 `1148ms` 并触发 `frame_stale -> S`，第二张约 `336ms`。真实分类检测和连续帧性能仍待验证。
 
 ## 5. 当前风险
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 摄像头实测 | 基础通过 | `/dev/video0` 可读，OpenCV 和主程序 camera dry-run 均通过；仍需车载安装角度、曝光和赛道视角验证。 |
+| 摄像头实测 | 历史基础通过，当前未枚举 | 历史记录中 `/dev/video0` 可读；2026-07-13 转换后复核时 `/dev/video0` 不存在，需重新连接或检查摄像头后再做三分类 camera dry-run。 |
 | 红绿灯模型 | 链路通过，精度待加强 | 红灯实测可检测并稳定输出 `S`；但训练素材不足 100 张，检测置信度多在 0.25-0.26 附近，漏检率偏高，需要补数据重训。 |
-| 跟车/避障模型 | 本地训练和导出已完成，Atlas 待接入 | 三类模型 `traffic_follow_obstacle` 已完成 Colab 训练、独立验证和 ONNX 导出，但 Atlas 端仍未完成 `.om` 转换、`config.yaml` 切换和相机/串口实测。 |
+| 跟车/避障模型 | Atlas OM 已接入，真实检测待验证 | 三类模型 `traffic_follow_obstacle` 已完成 `.om` 转换、配置切换和加载 dry-run；仍需用图片/相机确认三类标签及 `lead_car_*`、`obstacle_*` 日志字段。 |
 | STM32 实机串口 | 基础短跑通过 | 当前车上设备为 `/dev/ttyUSB0`，`PING/ST/S`、`MODE RC/ARM/HB/S/DISARM` 和低速 `T` 短跑已通过；仍需完整低速闭环复测。 |
 | STM32 新安全流程 | dry-run 已适配 | 正常运行使用 `MODE RC` + `ARM` + `HB`；实机仍需在 STM32 上电后验证返回格式和 500ms failsafe 行为。 |
 | RC 心跳保活 | 已补强 | 正常运行启动独立 `HB` 心跳线程，默认每 200ms 保活，避免视觉推理间隔触发 500ms failsafe。 |
@@ -169,8 +170,8 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
 ## 6. 下一步
 
-1. 按 `docs/plan/atlas_traffic_follow_obstacle_handoff.md` 将 `traffic_follow_obstacle.onnx` 转成 Atlas 侧 `.om`，并把 `config.yaml` 切到三类模型。
-2. 用 image/camera dry-run 确认 JSONL 中 `lead_car_*`、`obstacle_*` 字段被真实填充，再进入低速真串口闭环。
+1. 用 image/camera dry-run 确认三类检测标签正确，JSONL 中 `lead_car_*`、`obstacle_*` 字段能被真实填充。
+2. 模型检测验证通过后，再进入低速真串口闭环，先测试停车保护，再测试低速绕障。
 3. 用更多真实赛道视频复测升级后的 `LaneDetector` 和循迹控制参数，重点观察大理石边界、鞋/手/衣物遮挡、障碍物遮挡、急弯处的 `lane_offset` 连续性，以及 `V vx 0 wz` 的速度/转向变化是否足够平顺。
 4. STM32 上电并确认串口后，先运行 serial-test，再考虑低速闭环测试。
 5. 继续补充红绿灯、`lead_car` / `target_car` 和 `obstacle` 的车载数据；当前三类模型可先打通工程链路，但仍不是最终现场精度版本。

@@ -21,8 +21,8 @@ lane:
   max_pair_edge_history_delta_ratio: 0.22
 
 model:
-  path: /home/HwHiAiUser/intelligent-car/models/traffic_light.om
-  labels: /home/HwHiAiUser/intelligent-car/models/traffic_light_labels.txt
+  path: /home/HwHiAiUser/intelligent-car/models/traffic_follow_obstacle.om
+  labels: /home/HwHiAiUser/intelligent-car/models/traffic_follow_obstacle_labels.txt
   class_num: 3
   input_width: 640
   input_height: 640

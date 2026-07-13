@@ -359,3 +359,24 @@ Atlas 侧接手完成，至少满足：
 5. 至少一张测试图或一次 camera dry-run 能在日志中看到 `lead_car_*` 或 `obstacle_*` 字段被真实填充。
 
 做到这里，再进入低速真串口和现场闭环。
+
+## Atlas 当前接入状态
+
+更新时间：2026-07-13
+
+已完成：
+
+- `traffic_follow_obstacle_export.zip` 完整性检查通过，ZIP 内 labels 与仓库模板一致。
+- ONNX 已落到 `models/traffic_follow_obstacle.onnx`。
+- 已用 ATC 6.2.RC2 按 `Ascend310B4` 参数生成 `models/traffic_follow_obstacle.om`。
+- OM SHA-256：`9333449e01670c7e0a53b77d6693cd9bddf1cf768a120f393b2e2ed386878400`。
+- `config.yaml` 已切换到三类 OM 和 `traffic_follow_obstacle_labels.txt`，`class_num=3` 保持不变。
+- 使用 Atlas Miniconda/ACL 环境完成新 OM 加载、预热和 `source none` dry-run，安全启动与退出流程通过。
+- 两张仓库车道测试图均完成真实图像推理和后处理；图片不含三类目标，因此检测数为 0，尚不能证明分类召回。
+- 两次单帧总延迟分别约为 `1148ms` 和 `336ms`；首张触发安全的 `frame_stale -> S`，需通过连续 camera dry-run 评估稳定帧延迟。
+
+待完成：
+
+- 使用包含 `lead_car`、`obstacle` 或 `traffic_light` 的图片执行单帧 dry-run。
+- 恢复 `/dev/video0` 后使用摄像头执行 30 帧 dry-run，检查三类标签、稳定帧延迟和 JSONL 状态字段。
+- 上述验证通过后，再进入低速真串口闭环。
