@@ -37,7 +37,7 @@ control:
   max_turn_angle: 90
   lane_deadband: 0.08
   red_stop: true
-  speed_scale: 1.15
+  speed_scale: 1.0
   base_speed: 500
   yellow_base_speed: 300
   unknown_base_speed: 250
