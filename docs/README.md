@@ -36,6 +36,7 @@ docs/plan/control_implementation_plan.md
 | `plan/obstacle_avoidance_module_plan.md` | 避障模块、危险走廊、安全停车和低速绕行策略。 |
 | `plan/runtime_pipeline_implementation_plan.md` | 结构化日志、离线回放、状态层、控制节拍和 Worker 拆分计划。 |
 | `status/upper_status.md` | 上位机源码当前状态、验证记录和下一步。 |
+| `后续任务.md` | Atlas 网络、现场循迹、遥控和模型接入的待办清单。 |
 
 ## 当前开发方式
 
