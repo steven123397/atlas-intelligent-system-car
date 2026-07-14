@@ -37,6 +37,32 @@ class FollowDecisionTests(unittest.TestCase):
         self.assertEqual(command.error, -0.10)
         self.assertEqual(command.command, "V 320 0 -10")
 
+    def test_stop_on_sight_stops_far_visible_car(self) -> None:
+        engine = DecisionEngine(
+            follow_config=FollowControlConfig(
+                stop_on_sight=True,
+                stop_confidence=0.35,
+                stop_confirm_frames=1,
+            )
+        )
+        command = engine.decide(
+            PerceptionState(
+                lane_valid=True,
+                line_valid=True,
+                lane_offset=0.0,
+                traffic_light=GREEN,
+                lead_car_visible=True,
+                lead_car_confidence=0.80,
+                lead_car_stable_frames=1,
+                lead_car_offset=0.0,
+                lead_car_distance_level="FAR",
+            )
+        )
+
+        self.assertEqual(command.mode, "FOLLOW_STOP")
+        self.assertEqual(command.command, "S")
+        self.assertEqual(command.reason, "lead_car_visible")
+
     def test_too_close_lead_car_stops(self) -> None:
         command = DecisionEngine().decide(
             PerceptionState(

@@ -200,9 +200,9 @@ class TrackingControllerTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(command.mode, "AVOID")
-        self.assertEqual(command.command, "V 120 180 0")
-        self.assertEqual(command.reason, "obstacle_avoid_right")
+        self.assertEqual(command.mode, "OBSTACLE_STOP")
+        self.assertEqual(command.command, "S")
+        self.assertEqual(command.reason, "obstacle_stop_before_avoid")
 
     def test_blocked_obstacle_stops_when_lane_unreliable(self) -> None:
         command = DecisionEngine().decide(

@@ -5,6 +5,7 @@ runtime:
   max_frames: 0
   show: false
   save_debug: null
+  camera_warmup_seconds: 10.0
 
 lane:
   # Legacy Band near-field deployment baseline. Tune only from saved camera dry-runs.
@@ -87,6 +88,10 @@ control:
   lane_angle_delta: 8
   control_repeat_interval: 0.05
   follow_enabled: true
+  # The near-field camera sees a lead car only when it is already unsafe to continue.
+  follow_stop_on_sight: true
+  follow_stop_confidence: 0.35
+  follow_stop_confirm_frames: 1
   follow_near_speed: 250
   follow_mid_speed: 320
   follow_far_speed: 420
@@ -104,7 +109,7 @@ control:
   follow_target_distance_max_cm: 35
   obstacle_enabled: true
   obstacle_avoid_enabled: true
-  obstacle_avoid_vx: 120
+  obstacle_avoid_vx: 180
   obstacle_avoid_vy: 180
   obstacle_avoid_wz_limit: 120
   obstacle_avoid_wz_kp: 160.0
@@ -112,6 +117,37 @@ control:
   obstacle_side_threshold: 0.15
   obstacle_confirm_frames: 2
   obstacle_center_default_direction: RIGHT
+  obstacle_stop_seconds: 0.2
+  obstacle_shift_seconds: 1.5
+  obstacle_pass_clear_seconds: 0.7
+  obstacle_pass_min_seconds: 3.0
+  obstacle_pass_max_seconds: 10.0
+  obstacle_return_max_seconds: 5.0
+  obstacle_center_tolerance: 0.10
+  obstacle_return_vy: 180
+  obstacle_single_line_target_ratio: 0.50
+  obstacle_single_line_tolerance: 0.05
+  obstacle_single_line_vy_kp: 500.0
+  obstacle_return_vy_kp: 500.0
+  obstacle_min_lateral_vy: 70
+  obstacle_entry_blend_seconds: 0.8
+  obstacle_return_blend_seconds: 1.0
+  obstacle_return_vx: 90
+  obstacle_single_line_heading_kp: 7.0
+  obstacle_center_heading_tolerance: 8.0
+  obstacle_vx_step_limit: 18
+  obstacle_vy_step_limit: 24
+  obstacle_wz_step_limit: 28
+  obstacle_clearance_bias: 0.07
+  obstacle_clearance_stable_seconds: 0.35
+  obstacle_lane_cache_seconds: 2.0
+  obstacle_fault_recovery_seconds: 0.5
+  obstacle_pass_far_multiplier: 1.5
+  obstacle_pass_mid_multiplier: 1.3
+  obstacle_pass_near_multiplier: 1.15
+  obstacle_max_line_jump_ratio: 0.25
+  obstacle_safe_edge_offset: 0.55
+  obstacle_pass_progress_scale: 1.0
 
 traffic_light:
   stable_frames: 3
@@ -127,9 +163,9 @@ traffic_light:
 follow_car:
   lead_labels:
     - lead_car
-  min_confidence: 0.25
-  hold_frames: 3
-  lost_timeout_frames: 10
+  min_confidence: 0.35
+  hold_frames: 4
+  lost_timeout_frames: 4
   lateral_limit: 0.75
   min_bottom_ratio: 0.30
   max_switch_offset_delta: 0.35

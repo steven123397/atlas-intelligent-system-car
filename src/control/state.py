@@ -65,6 +65,11 @@ class PerceptionState:
     lane_offset: Optional[float] = None
     lane_type: str = "unknown"
     lane_reason: str = ""
+    lane_left_x: Optional[float] = None
+    lane_right_x: Optional[float] = None
+    lane_left_curve: tuple[tuple[int, int], ...] = ()
+    lane_right_curve: tuple[tuple[int, int], ...] = ()
+    lane_center_curve: tuple[tuple[int, int], ...] = ()
     traffic_light: str = "UNKNOWN"
     traffic_confidence: float = 0.0
     obstacle_state: str = "CLEAR"

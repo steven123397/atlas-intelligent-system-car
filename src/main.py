@@ -34,7 +34,7 @@ from src.vision.follow_car import FollowCarRecognizer
 from src.vision.lane_detector import LaneDetector, LaneDetectorConfig
 from src.vision.obstacle import ObstacleRecognizer
 from src.vision.traffic_light import TrafficLightRecognizer
-from src.vision.yolo_detector import YoloDetector
+from src.vision.async_yolo import AsyncYoloWorker, VALID_MODES
 from src.vision.yolo_postprocess import draw_detections
 from src.vision.debug_streamer import DebugStreamer
 from src.vision.overlay import draw_lane_overlay, draw_control_overlay, draw_obstacle_overlay, draw_follow_overlay
@@ -53,6 +53,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "web_port": 8080,
         "web_fps": 15,
         "web_quality": 60,
+        "camera_warmup_seconds": 10.0,
     },
     "lane": asdict(LaneDetectorConfig()),
     "model": {
@@ -65,9 +66,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "iou_thres": 0.5,
         "device_id": 0,
         "no_detector_ok": True,
+        "default_mode": "MONITOR",
+        "async_max_fps": 2.0,
+        "mode_file": os.path.join(PROJECT_ROOT, "tmp", "yolo_mode.txt"),
     },
     "control": {
         "speed_scale": 1.0,
+        "lane_warmup_stable_frames": 8,
+        "lane_warmup_confidence": 0.50,
         "safe_speed": 0.25,
         "max_speed_int": 1000,
         "max_turn_angle": 90,
@@ -127,6 +133,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "lane_angle_delta": 8,
         "control_repeat_interval": 0.05,
         "follow_enabled": True,
+        "follow_stop_on_sight": True,
+        "follow_stop_confidence": 0.35,
+        "follow_stop_confirm_frames": 1,
         "follow_near_speed": 250,
         "follow_mid_speed": 320,
         "follow_far_speed": 420,
@@ -144,7 +153,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "follow_target_distance_max_cm": 35,
         "obstacle_enabled": True,
         "obstacle_avoid_enabled": True,
-        "obstacle_avoid_vx": 120,
+        "obstacle_avoid_vx": 180,
         "obstacle_avoid_vy": 180,
         "obstacle_avoid_wz_limit": 120,
         "obstacle_avoid_wz_kp": 160.0,
@@ -152,6 +161,37 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "obstacle_side_threshold": 0.15,
         "obstacle_confirm_frames": 2,
         "obstacle_center_default_direction": "RIGHT",
+        "obstacle_stop_seconds": 0.2,
+        "obstacle_shift_seconds": 1.5,
+        "obstacle_pass_clear_seconds": 0.7,
+        "obstacle_pass_min_seconds": 6.0,
+        "obstacle_pass_max_seconds": 35.0,
+        "obstacle_return_max_seconds": 5.0,
+        "obstacle_center_tolerance": 0.10,
+        "obstacle_return_vy": 180,
+        "obstacle_single_line_target_ratio": 0.50,
+        "obstacle_single_line_tolerance": 0.05,
+        "obstacle_single_line_vy_kp": 500.0,
+        "obstacle_return_vy_kp": 500.0,
+        "obstacle_min_lateral_vy": 70,
+        "obstacle_entry_blend_seconds": 0.8,
+        "obstacle_return_blend_seconds": 1.0,
+        "obstacle_return_vx": 90,
+        "obstacle_single_line_heading_kp": 7.0,
+        "obstacle_center_heading_tolerance": 8.0,
+        "obstacle_vx_step_limit": 18,
+        "obstacle_vy_step_limit": 24,
+        "obstacle_wz_step_limit": 28,
+        "obstacle_clearance_bias": 0.07,
+        "obstacle_clearance_stable_seconds": 0.35,
+        "obstacle_lane_cache_seconds": 2.0,
+        "obstacle_fault_recovery_seconds": 0.5,
+        "obstacle_pass_far_multiplier": 1.5,
+        "obstacle_pass_mid_multiplier": 1.3,
+        "obstacle_pass_near_multiplier": 1.15,
+        "obstacle_max_line_jump_ratio": 0.25,
+        "obstacle_safe_edge_offset": 0.55,
+        "obstacle_pass_progress_scale": 3.0,
     },
     "traffic_light": {
         "stable_frames": 3,
@@ -333,6 +373,20 @@ def build_config(args: argparse.Namespace) -> Dict[str, Any]:
     return deep_update(cfg, {key: value for key, value in overrides.items() if value})
 
 
+def read_yolo_mode(model_cfg: Dict[str, Any]) -> str:
+    default_mode = str(model_cfg.get("default_mode", "MONITOR")).strip().upper()
+    if default_mode not in VALID_MODES:
+        default_mode = "MONITOR"
+    path = str(model_cfg.get("mode_file") or "").strip()
+    if not path:
+        return default_mode
+    try:
+        value = open(path, "r", encoding="utf-8").read().strip().upper()
+    except OSError:
+        return default_mode
+    return value if value in VALID_MODES else default_mode
+
+
 def make_comm(cfg: Dict[str, Any]):
     serial_cfg = cfg["serial"]
     if serial_cfg["comm"] == "serial":
@@ -433,6 +487,9 @@ def make_follow_control_config(cfg: Dict[str, Any]) -> FollowControlConfig:
     control = cfg["control"]
     return FollowControlConfig(
         enabled=bool(control.get("follow_enabled", True)),
+        stop_on_sight=bool(control.get("follow_stop_on_sight", True)),
+        stop_confidence=float(control.get("follow_stop_confidence", 0.35)),
+        stop_confirm_frames=int(control.get("follow_stop_confirm_frames", 1)),
         speed_scale=float(control.get("speed_scale", 1.0)),
         near_speed=int(control.get("follow_near_speed", 250)),
         mid_speed=int(control.get("follow_mid_speed", 320)),
@@ -457,7 +514,7 @@ def make_obstacle_control_config(cfg: Dict[str, Any]) -> ObstacleControlConfig:
     return ObstacleControlConfig(
         enabled=bool(control.get("obstacle_enabled", True)),
         avoid_enabled=bool(control.get("obstacle_avoid_enabled", True)),
-        avoid_vx=int(control.get("obstacle_avoid_vx", 120)),
+        avoid_vx=int(control.get("obstacle_avoid_vx", 180)),
         avoid_vy=int(control.get("obstacle_avoid_vy", 180)),
         avoid_wz_limit=int(control.get("obstacle_avoid_wz_limit", 120)),
         avoid_wz_kp=float(control.get("obstacle_avoid_wz_kp", 160.0)),
@@ -465,6 +522,51 @@ def make_obstacle_control_config(cfg: Dict[str, Any]) -> ObstacleControlConfig:
         side_threshold=float(control.get("obstacle_side_threshold", 0.15)),
         confirm_frames=int(control.get("obstacle_confirm_frames", 2)),
         center_default_direction=str(control.get("obstacle_center_default_direction", "RIGHT")),
+        stop_seconds=float(control.get("obstacle_stop_seconds", 0.2)),
+        shift_seconds=float(control.get("obstacle_shift_seconds", 1.5)),
+        pass_clear_seconds=float(control.get("obstacle_pass_clear_seconds", 0.7)),
+        pass_min_seconds=float(control.get("obstacle_pass_min_seconds", 6.0)),
+        pass_max_seconds=float(control.get("obstacle_pass_max_seconds", 35.0)),
+        return_max_seconds=float(control.get("obstacle_return_max_seconds", 5.0)),
+        center_tolerance=float(control.get("obstacle_center_tolerance", 0.10)),
+        return_vy=int(control.get("obstacle_return_vy", 180)),
+        single_line_target_ratio=float(control.get("obstacle_single_line_target_ratio", 0.50)),
+        single_line_tolerance=float(control.get("obstacle_single_line_tolerance", 0.05)),
+        single_line_vy_kp=float(control.get("obstacle_single_line_vy_kp", 500.0)),
+        return_vy_kp=float(control.get("obstacle_return_vy_kp", 500.0)),
+        min_lateral_vy=int(control.get("obstacle_min_lateral_vy", 70)),
+        entry_blend_seconds=float(control.get("obstacle_entry_blend_seconds", 0.8)),
+        return_blend_seconds=float(control.get("obstacle_return_blend_seconds", 1.0)),
+        return_vx=int(control.get("obstacle_return_vx", 90)),
+        single_line_heading_kp=float(control.get("obstacle_single_line_heading_kp", 7.0)),
+        center_heading_tolerance=float(control.get("obstacle_center_heading_tolerance", 8.0)),
+        vx_step_limit=int(control.get("obstacle_vx_step_limit", 18)),
+        vy_step_limit=int(control.get("obstacle_vy_step_limit", 24)),
+        wz_step_limit=int(control.get("obstacle_wz_step_limit", 28)),
+        clearance_bias=float(control.get("obstacle_clearance_bias", 0.07)),
+        clearance_stable_seconds=float(
+            control.get("obstacle_clearance_stable_seconds", 0.35)
+        ),
+        lane_cache_seconds=float(control.get("obstacle_lane_cache_seconds", 2.0)),
+        fault_recovery_seconds=float(
+            control.get("obstacle_fault_recovery_seconds", 0.5)
+        ),
+        pass_far_multiplier=float(
+            control.get("obstacle_pass_far_multiplier", 1.5)
+        ),
+        pass_mid_multiplier=float(
+            control.get("obstacle_pass_mid_multiplier", 1.3)
+        ),
+        pass_near_multiplier=float(
+            control.get("obstacle_pass_near_multiplier", 1.15)
+        ),
+        max_line_jump_ratio=float(
+            control.get("obstacle_max_line_jump_ratio", 0.25)
+        ),
+        safe_edge_offset=float(control.get("obstacle_safe_edge_offset", 0.55)),
+        pass_progress_scale=float(
+            control.get("obstacle_pass_progress_scale", 3.0)
+        ),
     )
 
 
@@ -806,7 +908,7 @@ def main() -> int:
     if args.send:
         return run_single_send(comm, logger, args.send)
 
-    detector = None
+    detector_worker = None
     source = None
     streamer = None
     comm_open = False
@@ -818,16 +920,7 @@ def main() -> int:
     try:
         model_cfg = cfg["model"]
         detector_enabled = bool(model_cfg.get("enabled", True))
-        detector = YoloDetector(
-            model_path=model_cfg["path"] if detector_enabled else None,
-            labels_path=model_cfg["labels"],
-            class_num=int(model_cfg["class_num"]),
-            input_shape=(int(model_cfg["input_height"]), int(model_cfg["input_width"])),
-            conf_thres=float(model_cfg["conf_thres"]),
-            iou_thres=float(model_cfg["iou_thres"]),
-            device_id=int(model_cfg["device_id"]),
-            no_detector_ok=bool(model_cfg["no_detector_ok"]) or not detector_enabled,
-        )
+        detector_worker = AsyncYoloWorker(model_cfg, logger) if detector_enabled else None
         traffic = TrafficLightRecognizer(**cfg["traffic_light"])
         follow_car = FollowCarRecognizer(**cfg["follow_car"])
         obstacle = ObstacleRecognizer(**cfg["obstacle"])
@@ -846,8 +939,18 @@ def main() -> int:
             input_path=cfg["runtime"]["input"],
             camera_id=int(cfg["runtime"]["camera_id"]),
         )
-        warm_up_detector_if_needed(detector, cfg, logger)
-
+        if cfg["runtime"]["source"] == "camera":
+            warmup_seconds = max(0.0, float(cfg["runtime"].get("camera_warmup_seconds", 5.0)))
+            warmup_deadline = time.monotonic() + warmup_seconds
+            warmup_frames = 0
+            while time.monotonic() < warmup_deadline:
+                warmup_ok, warmup_frame = source.read()
+                if not warmup_ok or warmup_frame is None:
+                    time.sleep(0.02)
+                    continue
+                warmup_frames += 1
+            lane.reset()
+            logger.info("camera warm-up complete: %.1fs, %d frames", warmup_seconds, warmup_frames)
         if bool(cfg["runtime"].get("web_stream", False)):
             streamer = DebugStreamer(
                 port=int(cfg["runtime"].get("web_port", 8080)),
@@ -863,6 +966,16 @@ def main() -> int:
             return 1
         heartbeat = start_heartbeat_if_needed(comm, logger, cfg)
         control_repeater = start_control_repeater_if_needed(comm, logger, cfg)
+
+        last_detection_generation = -1
+        lane_warmup_count = 0
+        lane_warmup_ready = False
+        perception_mode = "OFF"
+        detection_snapshot = DetectionSnapshot(detections=[])
+        traffic_state = "UNKNOWN"
+        traffic_raw = "UNKNOWN"
+        lead_car_state = follow_car.update(np.zeros((2, 2, 3), dtype=np.uint8), [])
+        obstacle_state = obstacle.update(np.zeros((2, 2, 3), dtype=np.uint8), [])
 
         while not stop_requested:
             if heartbeat is not None and heartbeat.failed:
@@ -904,21 +1017,24 @@ def main() -> int:
                 source=str(cfg["runtime"]["source"]),
                 image=frame,
             )
-            try:
-                detection_t0 = time.time()
-                detections = detector.detect(frame_packet.image)
+            perception_mode = read_yolo_mode(model_cfg) if detector_worker is not None else "OFF"
+            if detector_worker is not None:
+                detector_worker.set_mode(perception_mode)
+                detector_worker.submit(frame_packet.image)
+                yolo_result = detector_worker.latest()
                 detection_snapshot = DetectionSnapshot(
-                    detections=detections,
-                    latency_ms=round((time.time() - detection_t0) * 1000.0, 3),
+                    detections=yolo_result.detections,
+                    latency_ms=round(float(yolo_result.latency_ms), 3),
                 )
-            except Exception:
-                logger.exception("detector inference failed")
-                send_safe_stop(comm, logger, "inference_exception")
-                return 1
-            traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
-            traffic_raw = getattr(traffic, "last_instant", traffic_state)
-            lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
-            obstacle_state = obstacle.update(frame_packet.image, detection_snapshot.detections)
+                if yolo_result.generation != last_detection_generation:
+                    last_detection_generation = yolo_result.generation
+                    traffic_state = traffic.update(frame_packet.image, detection_snapshot.detections)
+                    traffic_raw = getattr(traffic, "last_instant", traffic_state)
+                    lead_car_state = follow_car.update(frame_packet.image, detection_snapshot.detections)
+                    obstacle_state = obstacle.update(frame_packet.image, detection_snapshot.detections)
+            else:
+                yolo_result = None
+                detection_snapshot = DetectionSnapshot(detections=[])
             lane_offset = lane.detect(frame_packet.image)
             lane_confidence = getattr(lane, "confidence", 0.0)
             lane_type = getattr(lane, "line_type", "unknown")
@@ -933,20 +1049,47 @@ def main() -> int:
             lane_center_curve = getattr(lane_debug, "center_curve", None)
             lane_control_x = getattr(lane_debug, "control_x", None)
             lane_control_y = getattr(lane_debug, "control_y", None)
+            behavior_active = perception_mode == "ACTIVE"
             state = state_estimator.update(
                 frame=frame_packet,
                 detection=detection_snapshot,
-                traffic_light=traffic_state,
+                traffic_light=traffic_state if behavior_active else "UNKNOWN",
                 lane_offset=lane_offset,
                 image_width=int(frame_packet.image.shape[1]),
                 lane_type=lane_type,
                 lane_reason=lane_reason,
+                lane_left_x=lane_left,
+                lane_right_x=lane_right,
+                lane_left_curve=tuple(getattr(lane_left_curve, "points", ()) or ()),
+                lane_right_curve=tuple(getattr(lane_right_curve, "points", ()) or ()),
+                lane_center_curve=tuple(getattr(lane_center_curve, "points", ()) or ()),
                 traffic_confidence=0.0,
                 lane_confidence=lane_confidence,
-                lead_car_state=lead_car_state,
-                obstacle_state=obstacle_state,
+                lead_car_state=lead_car_state if behavior_active else None,
+                obstacle_state=obstacle_state if behavior_active else None,
             )
-            motion = decision.decide(state)
+            if not lane_warmup_ready:
+                stable_lane = (
+                    lane_offset is not None
+                    and lane_type != "unreliable"
+                    and float(lane_confidence) >= float(cfg["control"].get("lane_warmup_confidence", 0.50))
+                )
+                lane_warmup_count = lane_warmup_count + 1 if stable_lane else 0
+                lane_warmup_ready = lane_warmup_count >= int(
+                    cfg["control"].get("lane_warmup_stable_frames", 10)
+                )
+            yolo_fresh = bool(
+                yolo_result is not None
+                and yolo_result.ready
+                and not yolo_result.error
+                and time.monotonic() - yolo_result.timestamp <= 1.2
+            )
+            if not lane_warmup_ready:
+                motion = MotionCommand(mode="ERROR_STOP", command="S", reason="lane_warmup")
+            elif behavior_active and not yolo_fresh:
+                motion = MotionCommand(mode="ERROR_STOP", command="S", reason="yolo_not_ready")
+            else:
+                motion = decision.decide(state)
             text = motion.to_stm32(max_turn_angle=int(cfg["control"]["angle_limit"]))
             if control_repeater is not None:
                 if can_repeat_motion_command(text, motion):
@@ -1102,6 +1245,19 @@ def main() -> int:
                 cv2.imshow("intelligent-car", debug_frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+            if debug_frame is not None:
+                yolo_status = perception_mode
+                if yolo_result is not None and yolo_result.error:
+                    yolo_status += " ERROR"
+                cv2.putText(
+                    debug_frame,
+                    f"YOLO: {yolo_status}  LANE_READY: {lane_warmup_ready}",
+                    (8, max(24, debug_frame.shape[0] - 12)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (0, 255, 255),
+                    2,
+                )
             if streamer is not None and debug_frame is not None:
                 streamer.update(debug_frame)
 
@@ -1141,8 +1297,8 @@ def main() -> int:
             streamer.stop()
         if source is not None:
             source.release()
-        if detector is not None:
-            detector.close()
+        if detector_worker is not None:
+            detector_worker.close()
         recorder.close()
         if comm_open:
             comm.close()

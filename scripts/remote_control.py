@@ -213,6 +213,7 @@ button:active { transform:scale(.98); }
     <div class="metric"><div class="metric-label">自动循迹</div><div class="metric-value" id="auto">-</div></div>
     <div class="metric"><div class="metric-label">手动覆盖</div><div class="metric-value" id="manual">-</div></div>
     <div class="metric"><div class="metric-label">速度档</div><div class="metric-value" id="speedText">中</div></div>
+    <div class="metric metric-wide"><div class="metric-label">YOLO 模式</div><div class="metric-value" id="yoloMode">MONITOR</div></div>
     <div class="metric metric-wide"><div class="metric-label">最后命令</div><div class="metric-value" id="lastCmd">-</div></div>
     <div class="metric metric-wide"><div class="metric-label">错误</div><div class="metric-value" id="lastErr">-</div></div>
   </section>
@@ -221,6 +222,12 @@ button:active { transform:scale(.98); }
     <button class="arm" id="armBtn">启动锁</button>
     <button class="auto" id="autoBtn">自动循迹</button>
     <button class="estop" id="estopBtn">急停</button>
+  </section>
+
+  <section class="speed-bar" id="yoloModes">
+    <button class="speed-btn yolo-btn" data-mode="OFF">YOLO 关</button>
+    <button class="speed-btn yolo-btn active" data-mode="MONITOR">只识别</button>
+    <button class="speed-btn yolo-btn" data-mode="ACTIVE">参与控制</button>
   </section>
 
   <section class="speed-bar">
@@ -243,13 +250,14 @@ button:active { transform:scale(.98); }
   <div class="hint" id="hint">打开自动循迹后，摇杆有输入会临时覆盖自动命令；回中后自动恢复。</div>
 </main>
 <script>
-var armed=false, autoOn=false, manual=false;
+var armed=false, autoOn=false, manual=false, yoloMode="MONITOR";
 var speed=300, speedLabel='中', turn=400;
 var holdTimer=null, dragging=false, currentCmd=null;
 var joystick=document.getElementById('joystick');
 var knob=document.getElementById('knob');
 var deadzone=0.12;
 var manualToken=0;
+var manualSession='joy-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 var joyInFlight=false;
 var joyPending=null;
 
@@ -286,11 +294,14 @@ function refreshStatus(){
     armed=!!s.armed;
     autoOn=!!s.auto_active;
     manual=!!s.manual_active;
+    yoloMode=(s.yolo_mode || 'MONITOR').toUpperCase();
     document.getElementById('status').textContent=(s.dry_run?'dry-run':'live')+' / '+s.control_mode;
     setStatusClass(s.ok);
     document.getElementById('armed').textContent=armed?'已启动':'未启动';
     document.getElementById('auto').textContent=autoOn?'开启':'关闭';
     document.getElementById('manual').textContent=manual?'覆盖中':'空闲';
+    document.getElementById('yoloMode').textContent=yoloMode;
+    document.querySelectorAll('.yolo-btn').forEach(function(b){b.classList.toggle('active', b.dataset.mode===yoloMode);});
     document.getElementById('lastCmd').textContent=s.last_cmd || '-';
     document.getElementById('lastErr').textContent=s.last_error || '-';
     document.getElementById('armBtn').textContent=armed?'关闭锁':'启动锁';
@@ -327,7 +338,7 @@ function updateMove(e){
   var nx=x/maxR;
   var ny=-y/maxR;
   if(Math.sqrt(nx*nx+ny*ny)<deadzone){
-    currentCmd={type:'release', token:manualToken};
+    currentCmd={type:'release', token:manualToken, session:manualSession};
     document.getElementById('vx').textContent='0';
     document.getElementById('wz').textContent='0';
     document.getElementById('gear').textContent='停';
@@ -335,7 +346,7 @@ function updateMove(e){
     var vx=Math.round(ny*speed);
     var displayWz=Math.round(nx*turn);
     var wz=vx < -30 ? -displayWz : displayWz;
-    currentCmd={type:'press', vx:vx, wz:wz, token:manualToken};
+    currentCmd={type:'press', vx:vx, wz:wz, token:manualToken, session:manualSession};
     document.getElementById('vx').textContent=String(vx);
     document.getElementById('wz').textContent=String(wz);
     var gear='';
@@ -365,7 +376,7 @@ function endJoy(){
   currentCmd=null;
   joyPending=null;
   zeroJoy();
-  queueJoy({type:'release', token:token});
+  queueJoy({type:'release', token:token, session:manualSession});
   manualToken += 1;
   setTimeout(refreshStatus, 80);
 }
@@ -375,13 +386,18 @@ document.getElementById('armBtn').addEventListener('click', function(){
 document.getElementById('autoBtn').addEventListener('click', function(){
   postCmd({type:autoOn?'stop_auto':'start_auto'}).then(refreshStatus);
 });
+document.querySelectorAll('.yolo-btn').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    postCmd({type:'set_yolo_mode', mode:btn.dataset.mode}).then(refreshStatus);
+  });
+});
 document.getElementById('estopBtn').addEventListener('click', function(){
   endJoy();
   postCmd({type:'estop'}).then(refreshStatus);
 });
-document.querySelectorAll('.speed-btn').forEach(function(btn){
+document.querySelectorAll('.speed-btn:not(.yolo-btn)').forEach(function(btn){
   btn.addEventListener('click',function(){
-    document.querySelectorAll('.speed-btn').forEach(function(b){b.classList.remove('active');});
+    document.querySelectorAll('.speed-btn:not(.yolo-btn)').forEach(function(b){b.classList.remove('active');});
     btn.classList.add('active');
     speed=parseInt(btn.dataset.speed,10);
     speedLabel=btn.dataset.label;
@@ -397,7 +413,7 @@ setInterval(function(){ if(armed) postCmd({type:'heartbeat'}); }, 200);
 setInterval(refreshStatus, 600);
 window.addEventListener('beforeunload', function(){
   try {
-    navigator.sendBeacon('/cmd', new Blob([JSON.stringify({type:'release', token:manualToken})], {type:'application/json'}));
+    navigator.sendBeacon('/cmd', new Blob([JSON.stringify({type:'release', token:manualToken, session:manualSession})], {type:'application/json'}));
   } catch(e) {}
 });
 refreshStatus();
@@ -428,8 +444,10 @@ class RemoteControlServer:
         self._armed = False
         self._manual_active = False
         self._manual_token = 0
+        self._manual_session = ""
         self._manual_last_press = 0.0
         self._manual_timeout = 0.25
+        self._client_timeout = 4.0
         self._auto_enabled = False
         self._hb_seq = 0
         self._last_cmd = ""
@@ -440,6 +458,11 @@ class RemoteControlServer:
         self._auto_process: subprocess.Popen | None = None
         self._auto_log_path = os.path.join(PROJECT_ROOT, "tmp", "auto_latest.jsonl")
         self._auto_process_log_path = os.path.join(PROJECT_ROOT, "tmp", "auto_process.log")
+        self._yolo_mode_path = os.path.join(PROJECT_ROOT, "tmp", "yolo_mode.txt")
+        os.makedirs(os.path.dirname(self._yolo_mode_path), exist_ok=True)
+        if not os.path.exists(self._yolo_mode_path):
+            with open(self._yolo_mode_path, "w", encoding="utf-8") as fh:
+                fh.write("MONITOR\n")
         self._auto_log_pos = 0
         self._auto_last_command = ""
         self._auto_last_frame = 0
@@ -555,7 +578,6 @@ class RemoteControlServer:
             "--web-port", "8080",
             "--runtime-log", self._auto_log_path,
             "--no-detector-ok",
-            "--disable-detector",
         ]
         return command
 
@@ -653,7 +675,7 @@ class RemoteControlServer:
             now = time.monotonic()
             with self._lock:
                 armed = self._armed
-                client_stale = armed and self._last_client_seen > 0 and (now - self._last_client_seen) > 1.2
+                client_stale = armed and self._last_client_seen > 0 and (now - self._last_client_seen) > self._client_timeout
                 need_hb = armed and (now - self._last_serial_send) > 0.2
                 manual_expired = (
                     armed
@@ -724,10 +746,20 @@ class RemoteControlServer:
             self._last_client_ip = ip
             self._last_client_seen = time.monotonic()
 
-    def _handle_press(self, vx: int, wz: int, token: int | None = None) -> bool:
+    def _handle_press(
+        self,
+        vx: int,
+        wz: int,
+        token: int | None = None,
+        session: str = "",
+    ) -> bool:
+        session_id = str(session or "").strip()
         with self._lock:
             armed = self._armed
-            if token is not None:
+            if session_id and session_id != self._manual_session:
+                self._manual_session = session_id
+                self._manual_token = int(token or 0)
+            elif token is not None:
                 if token < self._manual_token:
                     self._last_error = f"stale manual token: {token}"
                     return False
@@ -747,8 +779,11 @@ class RemoteControlServer:
             return self._send("S", "manual")
         return self._send(f"V {vx} 0 {wz}", "manual")
 
-    def _handle_release(self, token: int | None = None) -> bool:
+    def _handle_release(self, token: int | None = None, session: str = "") -> bool:
+        session_id = str(session or "").strip()
         with self._lock:
+            if session_id and self._manual_session and session_id != self._manual_session:
+                return True
             armed = self._armed
             was_manual = self._manual_active
             if token is not None:
@@ -773,6 +808,34 @@ class RemoteControlServer:
             return False
         return self._send("S", "manual")
 
+    def _get_yolo_mode(self) -> str:
+        try:
+            with open(self._yolo_mode_path, "r", encoding="utf-8") as fh:
+                mode = fh.read().strip().upper()
+        except OSError:
+            mode = "MONITOR"
+        return mode if mode in {"OFF", "MONITOR", "ACTIVE"} else "MONITOR"
+
+    def _set_yolo_mode(self, mode: str) -> bool:
+        normalized = str(mode or "").strip().upper()
+        if normalized not in {"OFF", "MONITOR", "ACTIVE"}:
+            with self._lock:
+                self._last_error = f"invalid YOLO mode: {mode}"
+            return False
+        temp_path = self._yolo_mode_path + ".tmp"
+        try:
+            with open(temp_path, "w", encoding="utf-8") as fh:
+                fh.write(normalized + "\n")
+            os.replace(temp_path, self._yolo_mode_path)
+        except OSError as exc:
+            with self._lock:
+                self._last_error = f"set YOLO mode failed: {exc}"
+            return False
+        with self._lock:
+            self._last_cmd = f"yolo: {normalized}"
+            self._last_error = ""
+        return True
+
     def _status(self, client_ip: str = "") -> dict[str, Any]:
         vision_active = self._refresh_auto_state()
         with self._lock:
@@ -795,6 +858,7 @@ class RemoteControlServer:
                 "manual_active": self._manual_active,
                 "auto_active": self._auto_enabled and vision_active,
                 "vision_active": vision_active,
+                "yolo_mode": self._get_yolo_mode(),
                 "dry_run": self.dry_run,
                 "comm_open": self._comm_open,
                 "last_cmd": self._last_cmd,
@@ -896,6 +960,8 @@ class RemoteControlServer:
             with self._mode_lock:
                 self._stop_auto(ctype)
             return True
+        if ctype == "set_yolo_mode":
+            return self._set_yolo_mode(str(cmd.get("mode", "")))
         if ctype == "estop":
             with self._mode_lock:
                 self._safe_disarm(ctype, stop_auto=True)
@@ -907,11 +973,15 @@ class RemoteControlServer:
                 int(cmd.get("vx", 0)),
                 int(cmd.get("wz", cmd.get("vz", 0))),
                 token=token_int,
+                session=str(cmd.get("session", "")),
             )
         if ctype == "release":
             token = cmd.get("token")
             token_int = None if token is None else int(token)
-            return self._handle_release(token=token_int)
+            return self._handle_release(
+                token=token_int,
+                session=str(cmd.get("session", "")),
+            )
         if ctype == "stop":
             return self._handle_stop()
         if ctype == "heartbeat":
